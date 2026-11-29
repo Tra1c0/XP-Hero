@@ -175,7 +175,7 @@ export class World {
       if (!w) return;
       const d = g.c.get('weapons', w.def), cls = g.c.get('weaponClasses', d.cls), sub = slot > 0;
       // Takt und Reichweite je Waffe aus den Spieldaten; Nebenwaffen haben eine eigene feste Reichweite
-      out.push({ slot, cls, sub, dmg: (st.atk + weaponDmg(g, w)) * cls.basicMult * (sub ? cb.subDmgMult : 1),
+      out.push({ slot, cls, sub, wid: d.id, dmg: (st.atk + weaponDmg(g, w)) * cls.basicMult * (sub ? cb.subDmgMult : 1),
         interval: ((d.aps ? 1 / d.aps : cls.interval) * (sub ? cb.subIntervalMult : 1)) / (1 + st.atkSpeedPct / 100), range: sub ? cb.subRangeM * M : d.rangeM ? d.rangeM * M : cls.range, skill: d.skill ? (() => { const k = g.c.get('skills', d.skill); return d.skMult ? { ...k, name: d.skName || k.name, mult: d.skMult / (k.hits || 1), cd: d.skCd || k.cd } : k; })() : null, wskill: d.wskill || null }); // S-Fertigkeit: Gesamtfaktor der Referenz auf die Treffer verteilt
     });
     if (!out.length) out.push({ slot: 0, cls: { id: 'fist', melee: true, range: 50, targets: 1, aoe: 0, proj: 0 }, sub: false, dmg: st.atk, interval: 1 / cb.fistAps / (1 + st.atkSpeedPct / 100), range: 2 * M, skill: null });

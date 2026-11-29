@@ -1,0 +1,56 @@
+{
+ "_info": "Splitterwerk-Waffenpaket (eigene Modelle), nur die orangenen Waffen (Seltenheit Ancient): Modell, Icon, Ton. scale = Größe in der Hand (Modelle sind ca. 2 m lang, Spielfigur ca. 1,1 m hoch). dual = zweite Klinge in der linken Hand.",
+ "items": {
+  "w_sword_n_5": {
+   "glb": "sword-06.glb",
+   "icon": "icons/sword-06.png",
+   "scale": 0.5,
+   "snd": "slash",
+   "dual": false
+  },
+  "w_sword_s_5": {
+   "glb": "sword-10.glb",
+   "icon": "icons/sword-10.png",
+   "scale": 0.5,
+   "snd": "slash",
+   "dual": false
+  },
+  "w_blunt_n_5": {
+   "glb": "maul-06.glb",
+   "icon": "icons/maul-06.png",
+   "scale": 0.5,
+   "snd": "impact",
+   "dual": false
+  },
+  "w_dagger_n_5": {
+   "glb": "dagger-06.glb",
+   "icon": "icons/dagger-06.png",
+   "scale": 0.5,
+   "snd": "slash",
+   "dual": true
+  },
+  "w_gun_n_5": {
+   "glb": "caster-06.glb",
+   "icon": "icons/caster-06.png",
+   "scale": 0.5,
+   "snd": "pulse",
+   "dual": false
+  },
+  "w_staff_n_5": {
+   "glb": "staff-06.glb",
+   "icon": "icons/staff-06.png",
+   "scale": 0.5,
+   "snd": "magic",
+   "dual": false
+  }
+ },
+ "audio": {
+  "slash": "audio/slash.wav",
+  "impact": "audio/impact.wav",
+  "bolt": "audio/bolt.wav",
+  "pulse": "audio/pulse.wav",
+  "magic": "audio/magic.wav",
+  "equip": "audio/equip.wav",
+  "return": "audio/return.wav"
+ }
+}

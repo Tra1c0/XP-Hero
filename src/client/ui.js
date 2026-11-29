@@ -7,6 +7,8 @@ import * as home from '../core/home.js';
 import * as meta from '../core/meta.js';
 import * as modes from '../core/modes.js';
 import { icon, itemIcon, STAT_ICON, heroArt } from './skin.js';
+import { weaponInfo, pack as wpack, loadWeaponPack } from './weaponpack.js';
+import { play as playSfx } from './audio.js';
 import { BIOMES, WATER as WCOL, hex } from './assets3d.js';
 
 // Lokalisierung: t(Quelltext) -> Übersetzung; ohne Eintrag bleibt der deutsche Quelltext.
@@ -48,6 +50,7 @@ export function modal(title, body, buttons = [['OK', null]]) {
 function act(name, ...args) {
   const r = game.try(name, ...args);
   if (!r.ok) { toast(r.error); if (typeof window !== 'undefined' && window.__haptic) window.__haptic.play('warning'); }
+  else if (name === 'equipWeapon') { const w = game.state.weapons.list.find((x) => x.uid === args[0]); if (w && weaponInfo(w.def)) playSfx('equip', game.state.settings.sfx ?? 0.6); }
   render();
   return r;
 }
@@ -210,7 +213,8 @@ function betterWeapon() {
   if (eq.some((u) => !u)) return true;
   const min = Math.min(...eq.map((u) => prog.weaponDmg(g, ws.list.find((w) => w.uid === u)))); return free.some((w) => prog.weaponDmg(g, w) > min);
 }
-const wIcon = (w, size) => icon(game.c.get('weapons', w.def).cls, null, size);
+// Waffen mit eigenem Symbol (Splitterwerk-Paket, orangene Waffen) zeigen ihr Bild, alle anderen das Klassen-Symbol
+const wIcon = (w, size) => { const i = weaponInfo(w.def); return i ? h('img', { cls: 'wimg', src: 'models/weapons/' + i.icon, width: size, height: size, alt: '', draggable: 'false' }) : icon(game.c.get('weapons', w.def).cls, null, size); };
 const rarCol = (w) => game.c.get('rarities', game.c.get('weapons', w.def).rarity).color;
 // Waffenblatt (Aufbau nach Vorlage): Banner, Kachel + Stärke + Stufenbalken, Option, Fertigkeit, Verbinden, unten Ausrüsten / Aufwerten mit Kosten.
 function weaponSheet(w0) {
@@ -630,6 +634,7 @@ P.settings = () => {
   const tog = (k, label) => row(label, '', btn(s.settings[k] ? 'An' : 'Aus', () => act('setSetting', k, !s.settings[k])));
   const gemTot = Object.entries(s.totals.gems || {}).sort((a, b) => b[1] - a[1]);
   return [sec('Einstellungen', row('Auto-Jagd: Ziel', s.settings.autoMode === 'near' ? 'Greift den nächsten Gegner im Gebiet an' : 'Jagt die Gegner der aktuellen Quest, sonst den nächsten', btn(s.settings.autoMode === 'near' ? 'Nächster Gegner' : 'Quest', () => act('setSetting', 'autoMode', s.settings.autoMode === 'near' ? 'quest' : 'near'))), tog('autoBoss', 'Auto-Jagd greift Bosse an'), tog('autoReturn', 'Auto-Jagd: bei voller Fracht heimkehren'), tog('haptics', 'Vibration'), tog('dmgNumbers', 'Schadenszahlen'), tog('reducedFx', 'Reduzierte Effekte'), tog('colorblind', 'Farbblind-Modus (Labels statt Farbe)'),
+    row('Ton (Waffen)', 'Schlag-, Treffer- und Ausrüstungsgeräusche der Waffen mit eigenem Modell', btn(s.settings.sfx > 0 ? 'An' : 'Aus', () => { act('setSetting', 'sfx', s.settings.sfx > 0 ? 0 : 0.6); if (s.settings.sfx > 0) playSfx('equip', s.settings.sfx); })),
     row('Schriftgröße', `${Math.round(s.settings.textScale * 100)}%`, btn('−', () => act('setSetting', 'textScale', Math.max(0.8, s.settings.textScale - 0.1))), btn('+', () => act('setSetting', 'textScale', Math.min(1.5, s.settings.textScale + 0.1))))),
   sec('Code & Admin', row('Belohnungscode', 'Codes legst du im Admin-Panel an; je Profil einmal einlösbar', (() => { const i = h('input', { cls: 'codein', placeholder: 'CODE', maxlength: 32, autocapitalize: 'characters' }); return h('span', { cls: 'codebox' }, i, btn('Einlösen', () => { const c = i.value.trim(); if (!c) return; const r = act('redeemLocal', c); if (r.ok) toast(`Code eingelöst: ${fmtReward(r.value)}`, 3500); })); })()),
     row('Admin-Panel', 'Content, Balancing, Events, Codes und Belohnungen bearbeiten – läuft direkt auf dem Gerät, ohne Server', btn('Öffnen', () => { game.save(); location.href = '../admin/index.html?local=1'; }))),
@@ -741,6 +746,7 @@ export function handleEvents(events) {
 }
 export function init(gm, nt) {
   game = gm; net = nt;
+  loadWeaponPack(); wpack.onReady.push(() => { drawNav.force = true; render(); }); // Waffensymbole erscheinen, sobald das Paket geladen ist
   const put = (id, ic, col, size = 28) => $(id).append(icon(ic, col, size));
   put('b_menu', 'menu'); put('b_pass', 'pass'); put('bonus', 'gift'); put('b_missions', 'missions'); put('b_map', 'map'); put('b_chest', 'chest'); put('homebtn', 'home'); put('auto', 'target');
   document.querySelector('#p_gold .slot').append(icon('coin', null, 26)); document.querySelector('#p_gems .slot').append(icon('gem', null, 26)); document.querySelector('#p_third .slot').append(icon('crystal', null, 26));

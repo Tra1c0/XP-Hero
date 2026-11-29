@@ -229,3 +229,4 @@ input { background:var(--cream); color:var(--ink); border:3px solid var(--ink); 
 .wlb { display:grid; gap:3px; } .wlbr { display:flex; gap:10px; align-items:baseline; opacity:.5; font-size:.78rem; } .wlbr.on { opacity:1; } .wlbr b { flex:0 0 46px; color:#a4502a; }
 .spup { display:flex; gap:8px; align-items:center; justify-content:center; margin:8px auto 0; } .spc { display:inline-flex; gap:3px; align-items:center; }
 .codebox { display: inline-flex; gap: 6px; align-items: center; } .codein { width: 9em; min-height: 36px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line, #556); background: rgba(0,0,0,.25); color: inherit; text-transform: uppercase; }
+.wimg { display: block; object-fit: contain; pointer-events: none; filter: drop-shadow(0 1px 0 rgba(0,0,0,.35)); }

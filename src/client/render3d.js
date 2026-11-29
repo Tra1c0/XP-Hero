@@ -7,7 +7,9 @@ import { FLOOR, WALL, WATER as K_WATER, LAVA, walkIdx, findPath, zoneAt } from '
 import { npcStatus, currentQuests } from '../core/meta.js';
 import { enemyParts, enemyTop, enemySize, npcParts, heroBody, WEAPON_PARTS } from './enemy3d.js';
 import { parseGlb } from './glb.js';
-import { Rig, HeroAnim, EnemyAnim } from './rig.js';
+import { Rig, HeroAnim, EnemyAnim, WeaponAnim } from './rig.js';
+import { weaponInfo, loadWeaponPack } from './weaponpack.js';
+import { play as playSfx } from './audio.js';
 
 // Kamera nach den Werten der Vorlage (D): Neigung 54° nach unten, Öffnungswinkel 39°, Abstand 36 im Feld und 26 in der Siedlung.
 // Daraus die sichtbare Breite in Metern (Hochformat 9:20): 2 · Abstand · tan(19,5°) · 0,45. Die Zuordnung Feld/Siedlung ist aus Bildvergleichen geschlossen (E).
@@ -83,7 +85,7 @@ export class Renderer3D {
     this.U = {}; this.zb = gl.getUniformLocation(this.pI, 'zb');
     for (const [k, p] of [['i', this.pI], ['t', this.pT]]) this.U[k] = { vp: gl.getUniformLocation(p, 'vp'), L: gl.getUniformLocation(p, 'L'), alpha: gl.getUniformLocation(p, 'alpha'), flat: gl.getUniformLocation(p, 'flatC') };
     this.pS = compile(gl, VS_S, FS_S); this.US = {}; for (const k of ['vp', 'M', 'J', 'grow', 'zb', 'tex', 'etex', 'L', 'emf', 'flatC', 'flash', 'clipY', 'uemit']) this.US[k] = gl.getUniformLocation(this.pS, k);
-    this.heroes = new Map(); this.heroDraw = null; this.enemyDraws = []; this.eanim = new WeakMap(); this.eman = null;
+    this.heroes = new Map(); this.heroDraw = null; this.enemyDraws = []; this.eanim = new WeakMap(); this.eman = null; this.weaponDraws = []; this.wstate = new Map(); loadWeaponPack();
     this.mesh = {};
     for (const [name, data] of Object.entries(SHAPES)) {
       const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
@@ -146,8 +148,8 @@ export class Renderer3D {
   // Zeichnet die Figur mit Skelett. mode 0 = normal, 1 = Umriss (aufgeblähte Rückseiten), 2 = Silhouette hinter Hindernissen
   drawHero(vp, L, mode) { if (this.heroDraw) this.drawSkinned(this.heroDraw, vp, L, mode); }
   drawSkinned(d, vp, L, mode) {
-    const gl = this.gl, U = this.US, c = Math.cos(d.yaw), s = Math.sin(d.yaw), k = d.scale;
-    gl.useProgram(this.pS); gl.uniformMatrix4fv(U.vp, false, vp); gl.uniformMatrix4fv(U.M, false, new Float32Array([c * k, 0, -s * k, 0, 0, k, 0, 0, s * k, 0, c * k, 0, d.x, 0, d.z, 1]));
+    const gl = this.gl, U = this.US, c = Math.cos(d.yaw || 0), s = Math.sin(d.yaw || 0), k = d.scale;
+    gl.useProgram(this.pS); gl.uniformMatrix4fv(U.vp, false, vp); gl.uniformMatrix4fv(U.M, false, d.M || new Float32Array([c * k, 0, -s * k, 0, 0, k, 0, 0, s * k, 0, c * k, 0, d.x, 0, d.z, 1]));
     gl.uniformMatrix4fv(U.J, false, d.J || d.h.J); gl.uniform3fv(U.L, L); gl.uniform3fv(U.emf, d.h.emf); gl.uniform1f(U.flash, mode === 0 ? d.flash : 0);
     gl.uniform1f(U.clipY, d.clip ? 1 : 0); gl.uniform1f(U.uemit, d.emit ? 1 : 0);
     gl.uniform1f(U.grow, mode === 1 ? 0.022 : 0); gl.uniform1f(U.zb, mode === 2 ? 0.022 : 0);
@@ -171,6 +173,22 @@ export class Renderer3D {
     if (r.gone) return;
     const J = (this.jpool ||= [])[this.enemyDraws.length] ||= new Float32Array(512); J.set(r.J);
     this.enemyDraws.push({ h, J, x: ex, z: ez, yaw: e.face ?? 0, scale: h.cfg.scale || 1, flash: flash ? 0.7 : 0, clip: an.clipping, emit: true });
+  }
+  // Waffe mit eigenem Modell (Splitterwerk-Paket, orangene Waffen): Modell je Waffen-ID, Zustand je Waffenplatz (Idle, Schlag, Kombo, Fertigkeit)
+  weaponModel(id) {
+    if (!weaponInfo(id)) return null;
+    return this.skinModel(`w:${id}`, `models/weapons/${weaponInfo(id).glb}`, (m) => { m.cfg = weaponInfo(id); if (m.rig.clips.Idle) m.rig.clips.Idle.loop = true; });
+  }
+  // M: Weltmatrix der Waffe (Modell zeigt mit +Y entlang der Klinge); fr/sk = Zeitstempel des letzten Schlags / der Fertigkeit aus der Simulation
+  modelWeapon(l, h, M, fr, sk, key, flash = 0) {
+    const sets = (this.game && this.game.state.settings.sfx) ?? 0.6; let a = this.wstate.get(key);
+    if (!a || a.h !== h) { a = { h, an: new WeaponAnim(h.rig), t: undefined, fire: undefined, strike: false, equipped: !!a }; this.wstate.set(key, a); if (a.equipped) playSfx('equip', sets); }
+    const now = performance.now() / 1000, dt = Math.min(0.1, now - (a.t ?? now)); a.t = now;
+    const fire = fr ? fr.t : undefined;
+    if (fire !== undefined && fire !== a.fire && a.fire !== undefined) playSfx(h.cfg.snd || 'slash', sets);
+    a.fire = fire;
+    const J = (this.wpool ||= [])[this.weaponDraws.length] ||= new Float32Array(512); J.set(a.an.update({ dt, fire, skill: sk ? sk.t : undefined, side: l.slot > 0 }));
+    this.weaponDraws.push({ h, J, M, flash, clip: false, emit: true });
   }
   // Gegner mit eigenem Modell (Grünhain-Paket): Zuordnung Variante -> Modell aus models/enemies/enemies.json; ohne Modell zeichnen die Grundformen weiter.
   enemyModel(v) {
@@ -440,13 +458,29 @@ export class Renderer3D {
         for (const t of WEAPON_PARTS[cls] || WEAPON_PARTS.fist) q(...t);
       };
       const ease = (u) => Math.sin(Math.min(1, Math.max(0, u)) * Math.PI);
+      // Waffe mit eigenem Modell frei im Raum (Klinge nach vorn, Drehung um die Hochachse); false = kein Modell, Grundformen übernehmen
+      const place = (l, x, y, z, yaw, k, fr, sk, key) => {
+        const h = this.weaponModel(l.wid); if (!h) return false;
+        this.modelWeapon(l, h, mul(mul(trans(x, y, z), rotYM(yaw)), mul(ROTX90, mul(scaleM((h.cfg.scale || 0.3) * k), trans(0, -0.55, 0)))), fr, sk, key); return true;
+      };
+      // Hauptwaffe in der Hand: Matrix des Handpunkts aus dem Skelett der Figur (folgt dem Arm), Doppeldolche mit zweiter Klinge in der linken Hand
+      const inHand = (l, fr, sk) => {
+        const h = this.weaponModel(l.wid), hd = this.heroDraw; if (!h || !hd) return false;
+        const hs = [['HandSocket.R', 0], ...(h.cfg.dual ? [['HandSocket.L', 1]] : [])]; let any = false;
+        for (const [name, k] of hs) {
+          const i = hd.h.rig.byName[name]; if (i === undefined) continue;
+          const c = Math.cos(hd.yaw), s = Math.sin(hd.yaw), Mh = [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, hd.x, 0, hd.z, 1];
+          this.modelWeapon(l, h, mul(Mh, mul(hd.h.rig.world.subarray(i * 16, i * 16 + 16), mul(HOLD, scaleM(h.cfg.scale || 0.3)))), fr, sk, `${l.slot}:${k}`); any = true;
+        }
+        return any;
+      };
       for (const l of load) {
         const fr = wf[l.slot], dt2 = fr ? tm - fr.t : 9, dur = Math.min(0.28, Math.max(0.14, l.interval * 0.6)), u = dt2 >= 0 && dt2 < dur ? dt2 / dur : -1;
         // Waffen-Fertigkeit: die Waffe wächst, wirbelt einmal ganz herum und fliegt zum Ziel
         const sk = (w.p.wsk || {})[l.slot], us = sk && tm - sk.t >= 0 && tm - sk.t < 0.45 ? (tm - sk.t) / 0.45 : -1;
         if (us >= 0) {
           const e3 = ease(us), sx2 = X(sk.x) - px, sz2 = Z(sk.y) - pz, dl = Math.hypot(sx2, sz2) || 1, reach2 = Math.min(dl, 3.2) * e3;
-          model(l.cls.id, px + (sx2 / dl) * reach2, 0.9 + e3 * 0.6, pz + (sz2 / dl) * reach2, sk.a + us * 12.566, 1 + e3 * 0.9);
+          if (!place(l, px + (sx2 / dl) * reach2, 0.9 + e3 * 0.6, pz + (sz2 / dl) * reach2, sk.a + us * 12.566, 1 + e3 * 0.9, fr, sk, l.slot)) model(l.cls.id, px + (sx2 / dl) * reach2, 0.9 + e3 * 0.6, pz + (sz2 / dl) * reach2, sk.a + us * 12.566, 1 + e3 * 0.9);
           fx.push(['disc', X(sk.x), 0.07, Z(sk.y), 0, 1 + us * 4.5, 1, 1 + us * 4.5, '#ffd24a', 1]);
           if (l.slot === 0) this.face = sk.a;
           continue;
@@ -455,14 +489,15 @@ export class Renderer3D {
           // Hauptwaffe: Nahkampf schwingt in einem Bogen von rechts nach links durch die Zielrichtung, Fernwaffen zucken zurück
           if (u >= 0) this.face = fr.a;
           const base = this.face, sw = u >= 0 && l.cls.melee ? (0.5 - u) * 2.6 : 0.9, rec = u >= 0 && !l.cls.melee ? -0.18 * ease(u) : 0, yaw = base + sw;
-          if (hand) model(l.cls.id, hand[0] + Math.sin(yaw) * rec, hand[1], hand[2] + Math.cos(yaw) * rec, yaw, 1);
+          if (inHand(l, fr, (w.p.wsk || {})[0])) { /* Modell in der Hand */ }
+          else if (hand) model(l.cls.id, hand[0] + Math.sin(yaw) * rec, hand[1], hand[2] + Math.cos(yaw) * rec, yaw, 1);
           else model(l.cls.id, px + Math.sin(yaw) * (0.45 + rec), 0.62, pz + Math.cos(yaw) * (0.45 + rec), yaw, 1);
           if (u >= 0 && l.cls.melee) for (let k2 = 0; k2 < 5; k2++) { const ya = base + (0.5 - (u - k2 * 0.05)) * 2.6; if (u - k2 * 0.05 > 0) fx.push(['disc', px + Math.sin(ya) * 1.35, 0.5, pz + Math.cos(ya) * 1.35, 0, 0.5 - k2 * 0.08, 1, 0.5 - k2 * 0.08, '#ffffff', 1]); }
         } else {
           const n = subs.length, k2 = subs.indexOf(l), oa = tm * 1.1 + (k2 / n) * 6.283, bob = Math.sin(tm * 2.6 + k2 * 1.7) * 0.1;
           let ox = Math.sin(oa) * 1.25, oz = Math.cos(oa) * 1.25, yaw = oa + 1.571;
           if (u >= 0) { const e2 = ease(u), reach = Math.min(2.4, l.cls.melee ? 1.9 : 0.5); ox = ox * (1 - e2) + Math.sin(fr.a) * reach * e2; oz = oz * (1 - e2) + Math.cos(fr.a) * reach * e2; yaw = l.cls.melee ? fr.a + (0.5 - u) * 5 : fr.a; }
-          model(l.cls.id, px + ox, 1.05 + bob, pz + oz, yaw, 0.85);
+          if (!place(l, px + ox, 1.05 + bob, pz + oz, yaw, 0.85, fr, (w.p.wsk || {})[l.slot], l.slot)) model(l.cls.id, px + ox, 1.05 + bob, pz + oz, yaw, 0.85);
           shadows.push(['disc', px + ox, 0.02, pz + oz, 0, 0.5, 1, 0.5, '#000000', 0]);
         }
       }
@@ -542,6 +577,7 @@ export class Renderer3D {
   }
 
   draw(game) {
+    this.game = game; this.weaponDraws.length = 0;
     const gl = this.gl, w = game.world, map = w.map, G = w.G, B = G.world.bounds, sc = this.scene(map), ppm = G.ppm;
     // Kamera folgt dem Spieler (gedämpft), sichtbarer Ausschnitt in Metern
     const tx = B.minX + w.p.x / ppm, tz = w.p.y / ppm - B.maxZ;
@@ -572,7 +608,7 @@ export class Renderer3D {
     gl.disable(gl.CULL_FACE); // Formen sind nicht alle geschlossen orientiert -> beidseitig
     this.drawBuckets(sc.inst);
     this.drawBuckets(this.dynUpload('o', dy.out));
-    if (this.heroDraw || this.enemyDraws.length) { this.drawHero(vp, L, 0); for (const d of this.enemyDraws) this.drawSkinned(d, vp, L, 0); this.drawHero(vp, L, 1); for (const d of this.enemyDraws) this.drawSkinned(d, vp, L, 1); gl.useProgram(this.pI); gl.disable(gl.CULL_FACE); }
+    if (this.heroDraw || this.enemyDraws.length || this.weaponDraws.length) { this.drawHero(vp, L, 0); for (const d of this.enemyDraws) this.drawSkinned(d, vp, L, 0); for (const d of this.weaponDraws) this.drawSkinned(d, vp, L, 0); this.drawHero(vp, L, 1); for (const d of this.enemyDraws) this.drawSkinned(d, vp, L, 1); gl.useProgram(this.pI); gl.disable(gl.CULL_FACE); }
     // Transparenz: Schatten, Effekte
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     gl.uniform4f(this.U.i.flat, 0, 0, 0, 0.22); this.drawBuckets(sc.shadow); this.drawBuckets(this.dynUpload('s', dy.shadows));
@@ -683,4 +719,9 @@ function lookAt(e, t) {
   return [s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -(s[0] * e[0] + s[1] * e[1] + s[2] * e[2]), -(u[0] * e[0] + u[1] * e[1] + u[2] * e[2]), f[0] * e[0] + f[1] * e[1] + f[2] * e[2], 1];
 }
 function ortho(l, r, b, t, n, f) { return [2 / (r - l), 0, 0, 0, 0, 2 / (t - b), 0, 0, 0, 0, -2 / (f - n), 0, -(r + l) / (r - l), -(t + b) / (t - b), -(f + n) / (f - n), 1]; }
+const trans = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+const scaleM = (s) => [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1];
+const rotYM = (a) => { const c = Math.cos(a), s = Math.sin(a); return [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]; };
+const HOLD = [1, 0, 0, 0, 0, 0.5, 0.866, 0, 0, -0.866, 0.5, 0, 0, 0, 0, 1]; // Griff der Waffe zum Handpunkt (Feinjustierung der Haltung)
+const ROTX90 = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1]; // Klinge (+Y) -> nach vorn (+Z)
 function mul(a, b) { const o = new Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return new Float32Array(o); }

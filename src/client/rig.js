@@ -155,3 +155,23 @@ export class EnemyAnim {
     return { J: r.solve(this.A), gone: false };
   }
 }
+
+// Waffenmodell mit Knoten-Rig: Grundschleife Idle, darüber einmalige Clips (Angriff, Kombo, Fertigkeit, Seitenangriff). Ein Rig je Modell, die Zustände gehören je Waffenplatz.
+export class WeaponAnim {
+  constructor(rig) { this.rig = rig; this.A = new Pose(rig.n); this.C = new Pose(rig.n); this.t = 0; this.act = null; this.w = 0; this.last = null; this.lastT = 0; this.n = 0; }
+  play(clip) { if (this.rig.clips[clip]) this.act = { clip, t: 0 }; }
+  // inp: { dt, fire (Zähler/Zeitstempel des letzten Schlags), skill (dto.), side, crit }
+  update(inp) {
+    const r = this.rig, dt = Math.min(0.1, inp.dt);
+    if (inp.fire !== undefined && inp.fire !== this.lastFire) this.play(inp.side ? 'SideAttack' : inp.crit ? 'Critical' : ['Basic', 'ComboA', 'ComboB'][this.n++ % 3]);
+    if (inp.skill !== undefined && inp.skill !== this.lastSkill) this.play('Skill');
+    this.lastFire = inp.fire; this.lastSkill = inp.skill;
+    this.t += dt;
+    let live = false;
+    if (this.act) { const c = r.clips[this.act.clip]; this.act.t += dt; if (this.act.t >= c.dur) this.act = null; live = !!this.act; }
+    this.w += ((live ? 1 : 0) - this.w) * Math.min(1, dt * (live ? 30 : 12));
+    r.sample('Idle', this.t, this.A);
+    if (this.w > 0.01 && (this.act || this.last)) { if (this.act) { this.last = this.act.clip; this.lastT = this.act.t; } r.blend(this.A, r.sample(this.last, this.lastT, this.C), this.w); }
+    return r.solve(this.A);
+  }
+}
