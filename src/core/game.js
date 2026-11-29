@@ -89,9 +89,10 @@ export class Game {
           else if (t && t.boss) bosses.push(t.boss);
           else if (t && t.building) { const cost = g.c.get('buildings', t.building).cost || {}; if ((cost.wood || 0) > econ.bal(g, 'wood') + (g.state.cargo.wood || 0)) monsters.push('node_tree'); if ((cost.stone || 0) > econ.bal(g, 'stone') + (g.state.cargo.stone || 0)) monsters.push('node_rock'); } // fehlendes Baumaterial sammeln
         }
-        // Quests ohne festes Ziel (Level erreichen, beliebige Gegner, Gold sammeln): im stärksten offenen Gebiet jagen, dessen Gegner zum eigenen Level passen
+        // Quests ohne festes Ziel (Level erreichen, beliebige Gegner, Gold sammeln): im stärksten offenen Gebiet jagen, dessen Gegner zum eigenen Level passen.
+        // any: jeder Gegner zählt – ist gerade keiner der bevorzugten Arten am Leben, jagt die Figur den nächsten Gegner, statt am Spawnplatz zu warten.
+        const open = meta.currentQuests(g).some(({ q, state }) => { const o = q.obj[0]; return state === 'active' && ((o.cond && o.cond.playerLevel) || o.counter === 'kill:any' || o.counter === 'coins'); });
         if (!monsters.length && !bosses.length) {
-          const open = meta.currentQuests(g).some(({ q, state }) => { const o = q.obj[0]; return state === 'active' && ((o.cond && o.cond.playerLevel) || o.counter === 'kill:any' || o.counter === 'coins'); });
           if (open) {
             const L = g.state.player.level;
             for (const a of [...g.c.t.areas].reverse()) {
@@ -102,7 +103,7 @@ export class Game {
             }
           }
         }
-        return monsters.length || bosses.length ? { monsters, bosses } : null;
+        return monsters.length || bosses.length ? { monsters, bosses, any: open } : null;
       },
       interact: (o, world) => {
         try {

@@ -356,7 +356,7 @@ export class World {
         let best = null, bd = Infinity, home = null, hd = Infinity;
         for (const e of this.enemies) { if (!want(e)) continue; const d = dist2(p.x, p.y, e.alive ? e.x : e.hx, e.alive ? e.y : e.hy); if (e.alive && p.skip[e.gid + ':' + e.slot] > this.t) continue; if (e.alive) { if (d < bd) { bd = d; best = e; } } else if (d < hd) { hd = d; home = e; } }
         if (best) { p.tgt = best; p.huntArea = best.group.area; p.stuckT = 0; p.stuckD = bd; p.path = null; }
-        else if (home) { p.tgt = null; p.huntArea = home.group.area; if (hd > (1.5 * M) ** 2) this.follow(home.hx, home.hy, dt, M); else p.mx = p.my = 0; return; }
+        else if (home && !focus.any) { p.tgt = null; p.huntArea = home.group.area; if (hd > (1.5 * M) ** 2) this.follow(home.hx, home.hy, dt, M); else p.mx = p.my = 0; return; }
       }
     }
     if (!p.tgt || !p.tgt.alive || p.skip[p.tgt.gid + ':' + p.tgt.slot] > this.t) {
