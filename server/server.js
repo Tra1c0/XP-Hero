@@ -275,7 +275,7 @@ export function createApp({ dbPath = ':memory:', adminPassword = process.env.ADM
 
   // ---- HTTP
   const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
-  const STATIC = { '/client/': path.join(ROOT, 'src/client'), '/core/': path.join(ROOT, 'src/core'), '/admin/': path.join(ROOT, 'admin') };
+  const STATIC = { '/client/': path.join(ROOT, 'src/client'), '/core/': path.join(ROOT, 'src/core'), '/admin/': path.join(ROOT, 'src/admin') };
   function serveStatic(url, res) {
     if (url.pathname === '/') { res.writeHead(302, { location: '/client/' }); return res.end(); }
     for (const [prefix, dir] of Object.entries(STATIC)) {

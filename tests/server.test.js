@@ -115,7 +115,7 @@ test('T16 Keine Werbung, IAP, Tracking oder Fremd-Endpunkte im ausgelieferten Co
   const fs = await import('node:fs'), path = await import('node:path');
   const files = [];
   const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else if (/\.(js|html|css)$/.test(f.name)) files.push(p); } };
-  walk('src'); walk('admin'); walk('server');
+  walk('src'); walk('server');
   for (const f of files) {
     const txt = fs.readFileSync(f, 'utf8');
     const urls = [...txt.matchAll(/https?:\/\/[\w.-]+/g)].map((m) => m[0]).filter((u) => !/^http:\/\/(localhost|x|127\.0\.0\.1)$/.test(u) && u !== 'https://api.github.com'); // einzige Ausnahme: Update-Prüfung gegen das eigene Repo

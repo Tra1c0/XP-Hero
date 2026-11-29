@@ -7,6 +7,8 @@ import { Renderer3D } from './render3d.js';
 import * as ui from './ui.js';
 import * as haptic from './haptic.js';
 import { makeNet } from './net.js';
+import { activePatch, pendingClaims, markClaimed } from '../core/adminlocal.js';
+import { applyPatch } from '../core/content/patch.js';
 import { checkForUpdate } from './update.js';
 
 const mem = new Map();
@@ -15,13 +17,19 @@ const store = {
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { mem.set(k, v); } },
 };
 function loadPack() {
-  try { const raw = store.get('xphero.content'); if (raw) { const p = JSON.parse(raw); if (!validateContent(p).length) return p; } } catch { /* defekter Cache */ }
-  return buildBaseContent();
+  let p = null;
+  try { const raw = store.get('xphero.content'); if (raw) { const c = JSON.parse(raw); if (!validateContent(c).length) p = c; } } catch { /* defekter Cache */ }
+  p = p || buildBaseContent();
+  // Lokale Admin-Änderungen (Patch) auf das Paket legen; ungültig oder fehlerhaft: eingebaute Werte
+  try { const patch = activePatch(store); if (patch) { const q = applyPatch(p, patch); if (!validateContent(q).length) return q; p = buildBaseContent(); } } catch { p = buildBaseContent(); }
+  return p;
 }
 let game;
 try { game = new Game({ pack: loadPack(), store }); } catch (e) { console.warn('Content-Rollback auf eingebautes Paket:', e); game = new Game({ pack: buildBaseContent(), store }); }
 if (game.recovered) setTimeout(() => ui.toast('Spielstand aus Sicherung wiederhergestellt.'), 500);
 const net = makeNet(() => game, ui);
+// Vom lokalen Admin-Panel angelegte Grants zustellen (idempotent über die Kennung)
+try { const done = []; for (const c of pendingClaims(store)) { const r = game.try('grantExternal', c.id, c.reward, 'admin_grant'); if (r.ok || r.code === 'already_claimed') done.push(c.id); } if (done.length) { markClaimed(store, done); game.save(); setTimeout(() => ui.toast(`${done.length} Admin-Grant(s) gutgeschrieben`), 800); } } catch { /* Zustellung beim nächsten Start */ }
 ui.init(game, net);
 window.__game = game; // Debug-/Testzugriff (kein Admin-Schlüssel, nur der lokale Spielstand)
 

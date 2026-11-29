@@ -6,7 +6,7 @@ Keine Werbung, keine Echtgeldkäufe, kein Tracking, keine fremden Server. Keine 
 ## Starten
 
 ```
-npm start          # Spiel: http://localhost:8787/   Admin: http://localhost:8787/admin/
+npm start          # Spiel: http://localhost:8787/   Admin: http://localhost:8787/admin/ (in der App: Mehr → Admin-Panel)
 npm test           # 20 Tests (Kern, Tutorial-Durchlauf, Backend)
 npm run parity     # docs/PARITAETSREGISTER.md neu erzeugen
 npm run backup     # Datenbank-Backup nach data/
@@ -31,7 +31,7 @@ Das Spiel läuft auch ganz ohne Backend: Ordner `src/` mit einem beliebigen stat
 | Welt | `src/core/content/world1.js`, `ch1_ref.js`, `src/core/worldgrid.js` | Kapitel-1-Layout (Zonen, Tore, Hindernisse, Landmarken), Referenzpunkte, Begehbarkeitsraster + A* |
 | Client | `src/client/` | WebGL2-Renderer `render3d.js` mit Asset-Bibliothek `assets3d.js` (Low-Poly-Platzhalter), 2D-Rückfall `render.js` (`?r2d`), Menüs, Eingabe |
 | Backend | `server/server.js` | Content-Versionen, Profile, Sync, Codes, Grants, Ranglisten, Admin-API |
-| Admin | `admin/` | Content/Balancing-Editor, Events, Codes, Profile/Grants, Audit, Konten, Backup |
+| Admin | `src/admin/` | Content/Balancing-Editor, Events, Codes, Profile/Grants, Audit, Backup – am Server oder lokal in der App (Mehr → Admin-Panel, `core/adminlocal.js`, ohne Server) |
 
 Design tauschen: `src/client/assets3d.js` (Formen, Paletten, Requisiten), `render3d.js` und `style.css`. Weltpositionen ändern: Admin-Panel → Tabelle `worlds` bzw. `pos` in Spawn-, Truhen-, NPC- und Gebäudezeilen; `node tools/world_check.js karte.png` prüft Begehbarkeit und zeichnet eine Draufsicht. Balancing ändern: Admin-Panel oder `base.js`; der Gameplay-Code enthält keine Zahlen.
 

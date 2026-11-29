@@ -17,3 +17,5 @@ table { border-collapse:collapse; width:100%; } td,th { border-bottom:1px solid 
 .rowf { display:flex; flex-wrap:wrap; gap:8px; align-items:end; }
 #msg { position:fixed; right:12px; bottom:12px; display:grid; gap:6px; max-width:420px; } #msg div { background:var(--pan); border:1px solid var(--line); border-left:4px solid var(--pri); border-radius:6px; padding:8px 10px; } #msg .err { border-left-color:var(--warn); }
 pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; }
+a.back { color:var(--pri); padding:7px 12px; border:1px solid var(--line); border-radius:6px; text-decoration:none; align-self:center; }
+textarea[placeholder^="Backup"] { min-height:120px; }
