@@ -358,9 +358,11 @@ export function buildBaseContent(opt = {}) {
   UPGRADE_WIKI.extra.forEach(([nm, rows], k) => WK(`ex_${k}`, 'extra', nm, rows, EXS[k], sname(EXS[k])));
   UPGRADE_WIKI.soul.forEach(([nm, rows], k) => WK(`so_${k}`, 'soul', nm, rows, SOS[k], sname(SOS[k])));
   // Segen: Werte je Stufe und EXP-Kosten (2 je Stufe) aus den Referenzdaten (D): Start 50/200/100 auf Stufe 1, Ende 150/350/300 auf Stufe 50. Pfadnamen und Stat-Zuordnung eigen (E).
-  [['bl_0', 'Segen I', 'dmgPct'], ['bl_1', 'Segen II', 'critDmg'], ['bl_2', 'Segen III', 'goldPct']].forEach(([id, nm, st], k) => {
-    const r = BLESS_REF[k], end = [150, 350, 300][k];
-    U(id, 'blessing', nm, st, 50, [[1, 0, {}], [50, 0, {}]], { ref: [[0, 0, { exp: r[0][2] }], ...r.map(([lv, v, exp]) => [lv, v, { exp }]), [50, end, {}]], s: 'R', note: 'Werte und Kosten D; Stat-Zuordnung E.', desc: sname(st) || 'Goldgewinn erhöhen' });
+  // Segen (Engelssegen): Typ 1/2/3 = Vampirisch (Lebensraub), Erweiterung (Fracht), Wachstum (EP). Zuordnung belegt durch die Grundwerte der Konfiguration
+  // (BLESSING_VAMPIRIC_RATE 50, EXPANSION_RATE 200, GROWTH_RATE 100 = Wert auf Stufe 1) und die Beschriftungen (D). Werte in Zehntelprozent wie bei Spezial/Extra.
+  [['bl_0', 'Vampirisch', 'lifesteal', 'Lebenssauger', [150]], ['bl_1', 'Erweiterung', 'cargo', 'Fracht hoch', [350], { asPct: true }], ['bl_2', 'Wachstum', 'xpPct', 'EP-Steigerung', [300]]].forEach(([id, nm, st, desc, [end], x], k) => {
+    const r = BLESS_REF[k];
+    U(id, 'blessing', nm, st, 50, [[1, 0, {}], [50, 0, {}]], { ref: [[0, 0, { exp: r[0][2] }], ...r.map(([lv, v, exp]) => [lv, v, { exp }]), [50, end, {}]], scale: 0.1, unit: '%', s: 'D', note: 'Werte, Kosten und Zuordnung aus den Daten (D).', desc, ...(x || {}) });
   });
   ['dmg', 'crit', 'gold'].forEach((gkey, k) => U(`syn_${gkey}`, 'synergy', `Synergie ${k + 1}`, 'synergyPct', 20, own(20, 100, 5, 200, 'synergy_point')));
   T('upgradeTracks', 'R', 'Ability 9 nutzbar (+ Critical Damage mit 0 Stufen) / Special 11 (Sternstufen) / Extra 8 / Soul 9 / Blessing 3x50 (D-Zählungen); Werte außer Power eigen.', up);
