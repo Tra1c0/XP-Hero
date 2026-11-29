@@ -102,3 +102,56 @@ export class HeroAnim {
     return r.solve(this.A);
   }
 }
+
+// Zustandsmaschine eines Gegners mit Skelett: Grundschleife (Bereit / Laufen / Rückzug / Vergraben), darüber einmalige Aktionen (Angriff, Spezial, Treffer, Auftauchen, Intro)
+// und die Todesfolge Sterben -> kurz Tot -> Verschwinden. Die Simulation bestimmt, WANN etwas passiert; der Angriffsclip wird so gestartet, dass sein Treffermoment (hit)
+// auf das Ende der Vorbereitungszeit der Simulation fällt. Ein Rig wird von allen Gegnern derselben Art geteilt, die Zustandsmaschine gehört je Gegner.
+const FADE = 0.16, DEAD_HOLD = 0.25;
+export class EnemyAnim {
+  constructor(rig, cfg) {
+    this.rig = rig; this.cfg = cfg || {}; this.A = new Pose(rig.n); this.B = new Pose(rig.n); this.C = new Pose(rig.n);
+    this.base = null; this.baseT = 0; this.prev = null; this.prevT = 0; this.fade = 1; this.act = null; this.actW = 0; this.lastClip = null; this.lastT = 0;
+    this.deadT = -1; this.wasConcealed = false; this.lastHit = undefined; this.started = false;
+  }
+  play(clip, at = 0, speed = 1, delay = 0) { if (this.rig.clips[clip]) this.act = { clip, t: at, speed, delay }; }
+  // Angriff/Spezial: Treffer-Marker fällt nach windup Sekunden
+  attack(clip, windup) {
+    const c = this.rig.clips[clip]; if (!c) return;
+    const hit = (this.cfg.hit || {})[clip] ?? c.dur * 0.5, t0 = hit - windup;
+    this.play(clip, Math.max(0, t0), 1, Math.max(0, -t0));
+  }
+  get clipping() { return this.base === 'Idle_Concealed' || (this.act && this.act.clip === 'Reveal') || this.deadT >= (this.rig.clips.Die ? this.rig.clips.Die.dur : 0) + DEAD_HOLD; }
+  // inp: { dt, alive, moving, retreat, concealed, hitT }; Rückgabe: { J, gone }
+  update(inp) {
+    const r = this.rig, dt = Math.min(0.1, inp.dt), clips = r.clips;
+    if (!inp.alive) {
+      if (this.deadT < 0) { this.deadT = 0; this.act = null; }
+      this.deadT += dt;
+      const d = clips.Die ? clips.Die.dur : 0, ds = clips.Die_Disappear ? clips.Die_Disappear.dur : 0;
+      let name = 'Die', t = this.deadT;
+      if (t >= d + DEAD_HOLD) { name = 'Die_Disappear'; t -= d + DEAD_HOLD; } else if (t >= d) { name = 'Die_Idle'; t -= d; }
+      const gone = this.deadT >= d + DEAD_HOLD + ds;
+      r.sample(clips[name] ? name : 'Idle', t, this.A);
+      return { J: r.solve(this.A), gone };
+    }
+    if (this.deadT >= 0) { this.deadT = -1; this.act = null; this.base = null; this.wasConcealed = false; }
+    if (!this.started) { this.started = true; if (this.cfg.intro && clips.Intro) this.play('Intro'); }
+    const want = inp.concealed && clips.Idle_Concealed ? 'Idle_Concealed' : inp.retreat && clips.Retreat ? 'Retreat' : inp.moving && clips.Move ? 'Move' : 'Idle';
+    if (want !== this.base) { this.prev = this.base; this.prevT = this.baseT; this.base = want; this.baseT = 0; this.fade = this.prev ? 0 : 1; }
+    if (this.wasConcealed && !inp.concealed && clips.Reveal && (!this.act || this.act.clip !== 'Intro')) this.play('Reveal');
+    this.wasConcealed = !!inp.concealed;
+    if (inp.hitT !== undefined && inp.hitT !== this.lastHit && clips.Hit && !(this.act && this.act.clip !== 'Hit')) this.play('Hit');
+    this.lastHit = inp.hitT;
+    this.baseT += dt; this.prevT += dt; this.fade = Math.min(1, this.fade + dt / FADE);
+    let live = false;
+    if (this.act) { const c = clips[this.act.clip]; if (this.act.delay > 0) this.act.delay -= dt; else { this.act.t += dt * this.act.speed; if (this.act.t >= c.dur) this.act = null; } live = !!this.act && this.act.delay <= 0; }
+    this.actW += ((live ? 1 : 0) - this.actW) * Math.min(1, dt * (live ? 24 : 12));
+    r.sample(this.base, this.baseT, this.A);
+    if (this.fade < 1 && this.prev) r.blend(this.A, r.sample(this.prev, this.prevT, this.B), 1 - this.fade);
+    if (this.actW > 0.01 && (this.act || this.lastClip)) {
+      if (this.act && this.act.delay <= 0) { this.lastClip = this.act.clip; this.lastT = this.act.t; }
+      if (this.lastClip) r.blend(this.A, r.sample(this.lastClip, this.lastT, this.C), this.actW);
+    }
+    return { J: r.solve(this.A), gone: false };
+  }
+}

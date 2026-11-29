@@ -1,0 +1,68 @@
+{
+ "_info": "Grünhain-Gegnerpaket (eigene Modelle). hit = Trefferzeitpunkt der Clips in Sekunden; concealed/intro/skill = vorhandene Sonderclips; scale = Größe im Spiel: geometrisches Mittel aus Breiten- und Höhenanpassung an die Modellmaße der Vorlagendaten (Spielfigur ca. 1,1 m hoch). Zum Anpassen nur diese Zahl ändern.",
+ "models": {
+  "slime": {
+   "file": "01_Dewdrop.glb",
+   "scale": 0.72,
+   "hit": {
+    "Attack": 0.466667,
+    "Skill1": 0.566667
+   },
+   "concealed": false,
+   "intro": false,
+   "skill": true
+  },
+  "mandragora": {
+   "file": "03_Turnipkin.glb",
+   "scale": 0.5,
+   "hit": {
+    "Attack": 0.366667
+   },
+   "concealed": true,
+   "intro": false,
+   "skill": false
+  },
+  "mushroom": {
+   "file": "04_Lanterncap.glb",
+   "scale": 0.52,
+   "hit": {
+    "Attack": 0.733333
+   },
+   "concealed": false,
+   "intro": false,
+   "skill": false
+  },
+  "spider": {
+   "file": "05_Brambleweaver.glb",
+   "scale": 0.43,
+   "hit": {
+    "Attack": 0.5
+   },
+   "concealed": false,
+   "intro": false,
+   "skill": false
+  },
+  "slime_king": {
+   "file": "02_Ambermire.glb",
+   "scale": 0.56,
+   "hit": {
+    "Attack": 0.466667,
+    "Skill1": 0.566667
+   },
+   "concealed": false,
+   "intro": false,
+   "skill": true
+  },
+  "boss_a1_1": {
+   "file": "06_Hollowbark.glb",
+   "scale": 1.2,
+   "hit": {
+    "Attack": 1.466667,
+    "Skill1": 1.5
+   },
+   "concealed": false,
+   "intro": true,
+   "skill": true
+  }
+ }
+}

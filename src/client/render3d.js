@@ -7,7 +7,7 @@ import { FLOOR, WALL, WATER as K_WATER, LAVA, walkIdx, findPath, zoneAt } from '
 import { npcStatus, currentQuests } from '../core/meta.js';
 import { enemyParts, enemyTop, enemySize, npcParts, heroBody, WEAPON_PARTS } from './enemy3d.js';
 import { parseGlb } from './glb.js';
-import { Rig, HeroAnim } from './rig.js';
+import { Rig, HeroAnim, EnemyAnim } from './rig.js';
 
 // Kamera nach den Werten der Vorlage (D): Neigung 54° nach unten, Öffnungswinkel 39°, Abstand 36 im Feld und 26 in der Siedlung.
 // Daraus die sichtbare Breite in Metern (Hochformat 9:20): 2 · Abstand · tan(19,5°) · 0,45. Die Zuordnung Feld/Siedlung ist aus Bildvergleichen geschlossen (E).
@@ -32,15 +32,15 @@ void main(){ if(flatC.a>0.){ o=flatC; return; }
 // Figuren mit Skelett: Haut wird im Shader über bis zu 32 Gelenkmatrizen verformt. grow > 0 bläht entlang der Normalen auf (dunkler Umriss über Rückseiten).
 const VS_S = `#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec4 c; layout(location=3) in vec2 uv; layout(location=4) in vec4 j; layout(location=5) in vec4 w;
-uniform mat4 vp; uniform mat4 M; uniform mat4 J[32]; uniform float grow; uniform float zb; out vec3 vN; out vec4 vC; out vec2 vUV;
+uniform mat4 vp; uniform mat4 M; uniform mat4 J[32]; uniform float grow; uniform float zb; out vec3 vN; out vec4 vC; out vec2 vUV; out float vWY;
 void main(){ mat4 S=w.x*J[int(j.x)]+w.y*J[int(j.y)]+w.z*J[int(j.z)]+w.w*J[int(j.w)];
- vec4 q=S*vec4(p,1.); vec3 m=normalize(mat3(S)*n); q.xyz+=m*grow; vN=normalize(mat3(M)*m); vC=c; vUV=uv; gl_Position=vp*(M*vec4(q.xyz,1.)); gl_Position.z-=zb; }`;
+ vec4 q=S*vec4(p,1.); vec3 m=normalize(mat3(S)*n); q.xyz+=m*grow; vN=normalize(mat3(M)*m); vC=c; vUV=uv; vec4 wp=M*vec4(q.xyz,1.); vWY=wp.y; gl_Position=vp*wp; gl_Position.z-=zb; }`;
 const FS_S = `#version 300 es
-precision mediump float; in vec3 vN; in vec4 vC; in vec2 vUV; uniform sampler2D tex; uniform sampler2D etex; uniform vec3 L; uniform vec3 emf; uniform vec4 flatC; uniform float flash; out vec4 o;
-void main(){ if(flatC.a>0.){ o=flatC; return; }
+precision mediump float; in vec3 vN; in vec4 vC; in vec2 vUV; in float vWY; uniform float clipY; uniform float uemit; uniform sampler2D tex; uniform sampler2D etex; uniform vec3 L; uniform vec3 emf; uniform vec4 flatC; uniform float flash; out vec4 o;
+void main(){ if(clipY>0.5 && vWY<0.02) discard; if(flatC.a>0.){ o=flatC; return; }
  vec3 N=normalize(vN); float d=max(dot(N,L),0.); float h=N.y*.5+.5;
  // Farben des Modells liegen linear vor (Vertex-Farbe) bzw. als sRGB-Bild: linear multiplizieren, dann für die Anzeige zurückwandeln
- vec3 base=pow(pow(texture(tex,vUV).rgb,vec3(2.2))*vC.rgb,vec3(1./2.2)); vec3 col=base*(0.60+0.36*d+0.14*h)+texture(etex,vUV).rgb*emf;
+ vec3 base=pow(pow(texture(tex,vUV).rgb,vec3(2.2))*vC.rgb,vec3(1./2.2)); vec3 col=base*(0.60+0.36*d+0.14*h)+texture(etex,vUV).rgb*emf+base*(vUV.x*uemit);
  o=vec4(mix(col,vec3(1.),flash),1.); }`;
 
 function compile(gl, vs, fs) {
@@ -82,8 +82,8 @@ export class Renderer3D {
     this.pI = compile(gl, VS_I, FS); this.pT = compile(gl, VS_T, FS);
     this.U = {}; this.zb = gl.getUniformLocation(this.pI, 'zb');
     for (const [k, p] of [['i', this.pI], ['t', this.pT]]) this.U[k] = { vp: gl.getUniformLocation(p, 'vp'), L: gl.getUniformLocation(p, 'L'), alpha: gl.getUniformLocation(p, 'alpha'), flat: gl.getUniformLocation(p, 'flatC') };
-    this.pS = compile(gl, VS_S, FS_S); this.US = {}; for (const k of ['vp', 'M', 'J', 'grow', 'zb', 'tex', 'etex', 'L', 'emf', 'flatC', 'flash']) this.US[k] = gl.getUniformLocation(this.pS, k);
-    this.heroes = new Map(); this.heroDraw = null;
+    this.pS = compile(gl, VS_S, FS_S); this.US = {}; for (const k of ['vp', 'M', 'J', 'grow', 'zb', 'tex', 'etex', 'L', 'emf', 'flatC', 'flash', 'clipY', 'uemit']) this.US[k] = gl.getUniformLocation(this.pS, k);
+    this.heroes = new Map(); this.heroDraw = null; this.enemyDraws = []; this.eanim = new WeakMap(); this.eman = null;
     this.mesh = {};
     for (const [name, data] of Object.entries(SHAPES)) {
       const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
@@ -115,12 +115,14 @@ export class Renderer3D {
   // Teil-Liste [shape, x, y, z, rot, sx, sy, sz, hexColor, em] -> pro Form Float32Array
   shake(a) { this.sh = Math.max(this.sh || 0, Math.min(1, a)); }
   // Heldenmodell mit Skelett: wird beim ersten Bedarf geladen; bis dahin (oder bei Fehler) zeichnet die Figur aus Grundformen weiter.
-  heroModel(id) {
-    let h = this.heroes.get(id);
+  heroModel(id) { return this.skinModel(`h:${id}`, `models/heroes/hero_${id}.glb`, (h) => { h.anim = new HeroAnim(h.rig); }); }
+  // Lädt ein Modell mit Skelett (Held oder Gegner) einmal und liefert es, sobald es bereit ist; setup ergänzt Zustandsmaschine o. Ä.
+  skinModel(key, url, setup) {
+    let h = this.heroes.get(key);
     if (!h) {
-      h = { state: 'loading' }; this.heroes.set(id, h);
+      h = { state: 'loading' }; this.heroes.set(key, h);
       (async () => {
-        const res = await fetch(`models/heroes/hero_${id}.glb`); if (!res.ok) throw new Error('HTTP ' + res.status);
+        const res = await fetch(url); if (!res.ok) throw new Error('HTTP ' + res.status);
         const g = parseGlb(await res.arrayBuffer()), gl = this.gl;
         if (!g.skin || !g.joints || g.skin.joints.length > 32) throw new Error('Skelett fehlt oder hat mehr als 32 Gelenke');
         const V = new Float32Array(g.nv * 20);
@@ -136,23 +138,46 @@ export class Renderer3D {
           for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
           return t; };
         h.tex = await tex(g.baseColor, [255, 255, 255, 255]); h.etex = await tex(g.emissive, [0, 0, 0, 255]); h.emf = g.emissive ? g.emissiveFactor : [0, 0, 0];
-        h.vao = vao; h.count = g.idx.length; h.rig = new Rig(g); h.anim = new HeroAnim(h.rig); h.J = new Float32Array(32 * 16); h.state = 'ready';
-      })().catch((e) => { h.state = 'failed'; console.warn('Heldenmodell ' + id + ' nicht geladen:', e && e.message); });
+        h.vao = vao; h.count = g.idx.length; h.rig = new Rig(g); h.J = new Float32Array(32 * 16); h.top = 0; for (let k = 1; k < g.pos.length; k += 3) h.top = Math.max(h.top, g.pos[k]); if (setup) setup(h); h.state = 'ready';
+      })().catch((e) => { h.state = 'failed'; console.warn('Modell ' + key + ' nicht geladen:', e && e.message); });
     }
     return h.state === 'ready' ? h : null;
   }
   // Zeichnet die Figur mit Skelett. mode 0 = normal, 1 = Umriss (aufgeblähte Rückseiten), 2 = Silhouette hinter Hindernissen
-  drawHero(vp, L, mode) {
-    const d = this.heroDraw, gl = this.gl; if (!d) return;
-    const U = this.US, c = Math.cos(d.yaw), s = Math.sin(d.yaw), k = d.scale;
+  drawHero(vp, L, mode) { if (this.heroDraw) this.drawSkinned(this.heroDraw, vp, L, mode); }
+  drawSkinned(d, vp, L, mode) {
+    const gl = this.gl, U = this.US, c = Math.cos(d.yaw), s = Math.sin(d.yaw), k = d.scale;
     gl.useProgram(this.pS); gl.uniformMatrix4fv(U.vp, false, vp); gl.uniformMatrix4fv(U.M, false, new Float32Array([c * k, 0, -s * k, 0, 0, k, 0, 0, s * k, 0, c * k, 0, d.x, 0, d.z, 1]));
-    gl.uniformMatrix4fv(U.J, false, d.h.J); gl.uniform3fv(U.L, L); gl.uniform3fv(U.emf, d.h.emf); gl.uniform1f(U.flash, mode === 0 ? d.flash : 0);
+    gl.uniformMatrix4fv(U.J, false, d.J || d.h.J); gl.uniform3fv(U.L, L); gl.uniform3fv(U.emf, d.h.emf); gl.uniform1f(U.flash, mode === 0 ? d.flash : 0);
+    gl.uniform1f(U.clipY, d.clip ? 1 : 0); gl.uniform1f(U.uemit, d.emit ? 1 : 0);
     gl.uniform1f(U.grow, mode === 1 ? 0.022 : 0); gl.uniform1f(U.zb, mode === 2 ? 0.022 : 0);
     if (mode === 0) gl.uniform4f(U.flatC, 0, 0, 0, 0); else if (mode === 1) gl.uniform4f(U.flatC, 0.13, 0.1, 0.16, 1); else gl.uniform4f(U.flatC, 0.55, 0.75, 1.0, 0.45);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, d.h.tex); gl.uniform1i(U.tex, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, d.h.etex); gl.uniform1i(U.etex, 1); gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.CULL_FACE); gl.cullFace(mode === 1 ? gl.FRONT : gl.BACK);
     gl.bindVertexArray(d.h.vao); gl.drawElements(gl.TRIANGLES, d.h.count, gl.UNSIGNED_SHORT, 0);
     gl.cullFace(gl.BACK);
+  }
+  // Zustand der Simulation -> Clips des Gegnermodells; legt den Zeichenauftrag an (Rig je Art geteilt, Gelenkmatrizen werden sofort kopiert)
+  modelEnemy(e, h, ex, ez, w, flash = false) {
+    let a = this.eanim.get(e); if (!a || a.h !== h) { a = { an: new EnemyAnim(h.rig, h.cfg), h, st: e.st, t: undefined, seen: false }; this.eanim.set(e, a); }
+    const now = performance.now() / 1000, dt = Math.min(0.1, now - (a.t ?? now)); a.t = now;
+    if (!e.alive && !a.seen) return;
+    if (e.alive) a.seen = true;
+    const b0 = e.beh || {}, an = a.an;
+    if (e.alive && e.st === 'attack' && a.st !== 'attack') an.attack('Attack', b0.windup || 0.3);
+    else if (e.alive && e.st === 'cast' && a.st !== 'cast' && h.cfg.skill) an.attack('Skill1', Math.max(0.1, e.t || 0.5));
+    a.st = e.st;
+    const r = an.update({ dt, alive: e.alive, moving: Math.abs(e.x - e.px) + Math.abs(e.y - e.py) > 0.05, retreat: e.st === 'return', concealed: !!h.cfg.concealed && (e.st === 'idle' || e.st === 'spawn'), hitT: e.hitT });
+    if (r.gone) return;
+    const J = (this.jpool ||= [])[this.enemyDraws.length] ||= new Float32Array(512); J.set(r.J);
+    this.enemyDraws.push({ h, J, x: ex, z: ez, yaw: e.face ?? 0, scale: h.cfg.scale || 1, flash: flash ? 0.7 : 0, clip: an.clipping, emit: true });
+  }
+  // Gegner mit eigenem Modell (Grünhain-Paket): Zuordnung Variante -> Modell aus models/enemies/enemies.json; ohne Modell zeichnen die Grundformen weiter.
+  enemyModel(v) {
+    if (!this.eman) { this.eman = { state: 'loading' }; fetch('models/enemies/enemies.json').then((r) => r.json()).then((j) => { this.eman = { state: 'ready', models: j.models }; }).catch(() => { this.eman = { state: 'failed', models: {} }; }); return null; }
+    const cfg = this.eman.models && this.eman.models[v.id]; if (!cfg) return null;
+    const h = this.skinModel(`e:${v.id}`, `models/enemies/${cfg.file}`, (m) => { m.cfg = cfg; });
+    return h;
   }
   pack(parts, buckets = {}) {
     for (const t of parts) {
@@ -447,8 +472,10 @@ export class Renderer3D {
     { const body = hm ? ch.slice(10) : ch; out.push(...body); xray.push(...body); } // mit Skelett entfallen die zehn Körperteile aus Grundformen
     shadows.push(['disc', px, 0.02, pz, 0, 1.2, 1, 1.2, '#000000', 0]);
     // Gegner
+    this.enemyDraws.length = 0;
     for (const e of w.enemies) {
-      if (!e.alive) continue;
+      const mdl = e.v.rank !== 'node' ? this.enemyModel(e.v) : null;
+      if (!e.alive) { if (mdl) { const [dx, dz] = lerp(e); if (vis(dx, dz)) this.modelEnemy(e, mdl, dx, dz, w); } continue; } // Todesfolge des Modells
       const [ex, ez] = lerp(e);
       if (!vis(ex, ez)) continue;
       const v = e.v, rk = v.rank;
@@ -458,7 +485,8 @@ export class Renderer3D {
       const fight = e.st === 'chase' || e.st === 'attack' || e.st === 'cool' || e.st === 'aggro' || e.st === 'cast', mv = Math.abs(e.x - e.px) + Math.abs(e.y - e.py) > 0.05;
       if (fight && !e.beh.flee) e.face = Math.atan2(p.x - e.x, p.y - e.y); else if (mv) e.face = Math.atan2(e.x - e.px, e.y - e.py); else if (e.face === undefined) e.face = (e.ang || 0) % 6.283;
       const hitNow = e.hitT !== undefined && w.t - e.hitT < 0.1;
-      const parts = enemyParts(v, ex, ez, e.face, s, e.shell > 0 ? '#9fb4c8' : e.stunT > 0 || hitNow ? '#ffffff' : e.st === 'attack' ? '#ffd9d0' : null);
+      const parts = mdl ? [] : enemyParts(v, ex, ez, e.face, s, e.shell > 0 ? '#9fb4c8' : e.stunT > 0 || hitNow ? '#ffffff' : e.st === 'attack' ? '#ffd9d0' : null);
+      if (mdl) this.modelEnemy(e, mdl, ex, ez, w, hitNow || e.stunT > 0);
       // Raid: Ankündigung der Mechanik (wachsender roter Kreis), Panzer und Schild als Ring
       if (e.mch > 0 && e.tele) { const u = 1 - e.mch / e.tele.t, R = (e.tele.r * 2) / ppm, tx = e.mech.id === 'wind' ? ex : px, tz = e.mech.id === 'wind' ? ez : pz; fx.push(['disc', tx, 0.05, tz, 0, R, 1, R, '#ff2030', 1], ['disc', tx, 0.06, tz, 0, R * u, 1, R * u, '#ff8080', 1]); }
       if (e.shell > 0 || e.shield > 0) fx.push(['disc', ex, 0.07, ez, 0, 3.4 * s0, 1, 3.4 * s0, e.shell > 0 ? '#bfe0ff' : '#7dff9a', 1]);
@@ -472,10 +500,10 @@ export class Renderer3D {
         else if (mv) { lift = Math.abs(Math.sin(tA * (v.speed > 120 ? 11 : 8))) * 0.16 * s; pitch = 0.1; }
         else lift = (Math.sin(tA * 2.4) * 0.5 + 0.5) * 0.03 * s;
         if (hitNow) pitch -= 0.25;
-        if (lift || pitch || roll) tiltGroup(parts, ex, ez, e.face, pitch, roll, lift);
+        if (!mdl && (lift || pitch || roll)) tiltGroup(parts, ex, ez, e.face, pitch, roll, lift);
       }
       if (e.slowT > 0) fx.push(['disc', ex, 0.05, ez, 0, 1.7 * s0, 1, 1.7 * s0, '#7fd0ff', 1]);
-      out.push(...parts); xray.push(parts[0], parts[1], parts[2]);
+      out.push(...parts); if (!mdl) xray.push(parts[0], parts[1], parts[2]);
       if (rk === 'rare' || rk === 'boss') fx.push(['disc', ex, 0.04, ez, 0, 2.4 * s0, 1, 2.4 * s0, rk === 'boss' ? '#ffb020' : '#b060ff', 1]);
       shadows.push(['disc', ex, 0.02, ez, 0, 1.0 * s, 1, 1.0 * s, '#000000', 0]);
       if (e.st === 'cast') fx.push(['disc', X(e.cx), 0.05, Z(e.cy), 0, 7.5, 1, 7.5, '#ff2030', 1]);
@@ -544,7 +572,7 @@ export class Renderer3D {
     gl.disable(gl.CULL_FACE); // Formen sind nicht alle geschlossen orientiert -> beidseitig
     this.drawBuckets(sc.inst);
     this.drawBuckets(this.dynUpload('o', dy.out));
-    if (this.heroDraw) { this.drawHero(vp, L, 0); this.drawHero(vp, L, 1); gl.useProgram(this.pI); gl.disable(gl.CULL_FACE); }
+    if (this.heroDraw || this.enemyDraws.length) { this.drawHero(vp, L, 0); for (const d of this.enemyDraws) this.drawSkinned(d, vp, L, 0); this.drawHero(vp, L, 1); for (const d of this.enemyDraws) this.drawSkinned(d, vp, L, 1); gl.useProgram(this.pI); gl.disable(gl.CULL_FACE); }
     // Transparenz: Schatten, Effekte
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     gl.uniform4f(this.U.i.flat, 0, 0, 0, 0.22); this.drawBuckets(sc.shadow); this.drawBuckets(this.dynUpload('s', dy.shadows));
@@ -589,9 +617,10 @@ export class Renderer3D {
       if (!e.alive) continue;
       const ex = X(e.px + (e.x - e.px) * a), ez = Z(e.py + (e.y - e.py) * a);
       if (Math.abs(ex - px) > 14 || Math.abs(ez - pz) > 24) continue;
-      const s = enemySize(e.v) || e.v.scale || (e.v.rank === 'boss' ? 2.1 : e.v.rank === 'rare' ? 1.6 : e.v.rank === 'elite' ? 1.3 : 1), top = enemyTop(e.v) * s + 0.25, [sx, sy] = this.project(ex, top, ez);
+      const mh = e.v.rank !== 'node' && this.eman && this.eman.models && this.eman.models[e.v.id] ? this.heroes.get('e:' + e.v.id) : null, ms = mh && mh.state === 'ready' ? mh.cfg.scale || 1 : 0;
+      const s = ms || enemySize(e.v) || e.v.scale || (e.v.rank === 'boss' ? 2.1 : e.v.rank === 'rare' ? 1.6 : e.v.rank === 'elite' ? 1.3 : 1), top = (ms ? mh.top * ms : enemyTop(e.v) * s) + 0.25, [sx, sy] = this.project(ex, top, ez);
       if (e.hp < e.maxHp || e.v.rank !== 'normal') { const bw = 26 * s; ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(sx - bw / 2, sy - 6, bw, 4); ctx.fillStyle = '#6fdc6f'; ctx.fillRect(sx - bw / 2, sy - 6, (bw * e.hp) / e.maxHp, 4); }
-      if (e.v.rank !== 'normal' && e.v.rank !== 'node') label(`${e.v.name} L${e.v.level}`, ex, enemyTop(e.v) * s + 0.75, ez, e.v.rank === 'boss' ? '#ffd24a' : '#ffd0a0');
+      if (e.v.rank !== 'normal' && e.v.rank !== 'node') label(`${e.v.name} L${e.v.level}`, ex, (ms ? mh.top * ms : enemyTop(e.v) * s) + 0.75, ez, e.v.rank === 'boss' ? '#ffd24a' : '#ffd0a0');
     }
     { // Lebensleiste über der Figur (HUD oben zeigt wie in der Vorlage nur Level, XP und Währungen)
       const [hx, hy] = this.project(X(w.p.px + (w.p.x - w.p.px) * a), 2.0, Z(w.p.py + (w.p.y - w.p.py) * a)), bw = 46, f = Math.max(0, w.p.hp / game.stats.hp);
