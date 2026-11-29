@@ -64,13 +64,13 @@ test('T04 XP: unter/auf/über Schwelle, Mehrfachlevel, Überschuss, Cap, Meilens
   assert.equal(s().inv.exp || 0, 0, 'Account-XP berührt die Blessing-Währung nicht');
   assert.equal(s().totals['#xp'].test, need1 + big, 'XP-Quelle protokolliert');
   const got = game.cmd('claimNode', 'levelup', 'L5');
-  assert.equal(sumGems(got), 10, 'Gems 2 x5');
+  assert.equal(sumGems(got), 20, 'Gems 2 x5, mit Level 5 skaliert (x2)');
   assert.equal(code(() => game.cmd('claimNode', 'levelup', 'L5')), 'already_claimed');
   assert.equal(code(() => game.cmd('claimNode', 'levelup', 'L10')), 'not_ready');
   prog.gainXp(g, 1e20, 'test'); // Original-Schwellen: Level 400 braucht rund 1,7e18 XP je Stufe
   assert.equal(s().player.level, 400); assert.equal(s().player.xp, 0, 'Cap-Verhalten discard');
   const all = game.cmd('claimAll', 'levelup');
-  assert.equal(sumGems(all), 79 * 10, 'kein Meilenstein übersprungen oder doppelt');
+  assert.equal(sumGems(all), 10 * Array.from({ length: 79 }, (_, k) => 1 + (k + 2)).reduce((a, b) => a + b, 0), 'kein Meilenstein übersprungen oder doppelt (Level 10..400, Gems 2 x5 x(1+Level/5))');
   assert.equal(all.find((e) => e.item === 'bluestone').n, 25);
   assert.equal(game.cmd('claimAll', 'levelup').length, 0);
   const re = mk({ state: deserialize(serialize(s())) });

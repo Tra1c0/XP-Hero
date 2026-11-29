@@ -51,11 +51,16 @@ export function stageGold(g) {
   }
   return best;
 }
+// Faktor für Belohnungen mit scale: 'level': 1 + Level/5 (abgerundet), also ×1 bis Level 4, ×15 auf Level 70
+export const levelScale = (g, level) => 1 + Math.floor((level ?? g.state.player.level ?? 1) / 5);
+// scale: 'level' = aktuelles Spielerlevel, Zahl = festes Level (z. B. das des Meilensteins)
+export const rewardScale = (g, e) => (e.scale === 'level' ? levelScale(g) : typeof e.scale === 'number' ? levelScale(g, e.scale) : 1);
 export function resolve(g, spec, stream = 'loot', mult = 1) {
   const out = [];
   for (const e of spec || []) {
     if (e.item !== undefined) {
-      const n = e.n !== undefined ? e.n : rndInt(g.state.rng, stream, e.min, e.max);
+      let n = e.n !== undefined ? e.n : rndInt(g.state.rng, stream, e.min, e.max);
+      n *= rewardScale(g, e); // mit dem Level wachsende Belohnung (eigene Regel, E)
       out.push({ item: e.item, n: n * mult });
     } else if (e.goldKills !== undefined) {
       out.push({ item: 'gold', n: Math.round(e.goldKills * stageGold(g)) * mult });

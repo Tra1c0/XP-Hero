@@ -31,6 +31,7 @@ export class Game {
     prog.syncLevelUnlocks(g);
     econ.tickPeriods(g);
     meta.refreshQuests(g);
+    meta.gemCatchup(g);
     this.acc = 0; this.secAcc = 0; this.alpha = 0; this.steps = 0;
     this.field = null; this.world = null; this.modeResult = null;
     this.enter(g.state.world.area, false);

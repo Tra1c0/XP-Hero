@@ -672,11 +672,11 @@ export function buildBaseContent(opt = {}) {
   // ------------------------------------------------------------------ Claim-Tracks
   const tracks = [];
   const lvGold = (L) => (L === 100 ? 29054 : L === 105 ? 29980 : Math.round(29054 * (L / 100) ** 0.65));
-  tracks.push({ id: 'levelup', name: 'Level-Up-Belohnungen', kind: 'milestone', s: 'R', note: '80 Meilensteine L5..400 mit zusammen 200 Reward-Zeilen (80 Gold + 80 Gems + 40 BlueStone; Zuordnung R), Gems 2 (x5=10) D, L100/L105 Gold D, BlueStone 25 @x5 auf Zehnern (L100 D); übriges Gold E.',
+  tracks.push({ id: 'levelup', name: 'Level-Up-Belohnungen', kind: 'milestone', s: 'R', note: '80 Meilensteine L5..400 mit zusammen 200 Reward-Zeilen (80 Gold + 80 Gems + 40 BlueStone; Zuordnung R), Gems 2 (x5=10) D, wachsend mit dem Meilenstein-Level (x(1+Level/5), eigene Regel E), L100/L105 Gold D, BlueStone 25 @x5 auf Zehnern (L100 D); übriges Gold E.',
     nodes: Array.from({ length: 80 }, (_, k) => { const L = (k + 1) * 5; return { id: `L${L}`, name: `Level ${L}`, cond: { level: L }, bonusMult: 5,
-      reward: [{ item: 'gems', n: 2 }, { item: 'gold', n: lvGold(L) }, ...(L % 10 === 0 ? [{ item: 'bluestone', n: 5 }] : [])] }; }) });
-  tracks.push({ id: 'codex', name: 'Monster-Codex', kind: 'milestone', unlock: { unlock: 'codex' }, s: 'R', note: '2 Gems je Meilensteinzeile (D); Schwellen eigen.',
-    nodes: monsters.filter((m) => m.rank !== 'node').flatMap((m) => [10, 50, 200, 1000].map((n) => ({ id: `${m.id}_${n}`, name: `${m.name} x${n}`, cond: { counter: `kill:${m.id}`, gte: n }, reward: [{ item: 'gems', n: 2 }] }))) });
+      reward: [{ item: 'gems', n: 2, scale: L }, { item: 'gold', n: lvGold(L) }, ...(L % 10 === 0 ? [{ item: 'bluestone', n: 5 }] : [])] }; }) });
+  tracks.push({ id: 'codex', name: 'Monster-Codex', kind: 'milestone', unlock: { unlock: 'codex' }, s: 'R', note: '2 Gems je Meilensteinzeile (D), wachsend mit dem Spielerlevel (×(1 + Level/5), eigene Regel E); Schwellen eigen.',
+    nodes: monsters.filter((m) => m.rank !== 'node').flatMap((m) => [10, 50, 200, 1000].map((n) => ({ id: `${m.id}_${n}`, name: `${m.name} x${n}`, cond: { counter: `kill:${m.id}`, gte: n }, reward: [{ item: 'gems', n: 2, scale: 'level' }] }))) });
   tracks.push({ id: 'minimap', name: 'Minimap-Belohnungen', kind: 'milestone', s: 'D', note: 'Einmalig je Gebiet; 14 Gem-Stufen = 4.400. Auslöser Boss-Erstsieg = R.',
     nodes: areas.map((a) => ({ id: a.id, name: a.name, cond: { cleared: a.id }, reward: a.minimap })) });
   for (const ch of [1, 2, 3]) tracks.push({ id: `chapterpass_${ch}`, name: `Chapter Pass ${ch}`, kind: 'pass', tab: 'chapterpass', s: 'D',

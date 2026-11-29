@@ -105,6 +105,17 @@ export function grantExternal(g, claimId, reward, source = 'server') {
   return claimOnce(g, `ext:${claimId}`, () => grant(g, resolve(g, reward), source, claimId));
 }
 
+// Einmalige Nachzahlung: Gem-Belohnungen der Meilensteine wachsen jetzt mit dem Level (econ.levelScale). Spielstände mit viel Fortschritt aus der Zeit davor bekommen einmal 4000 Gems;
+// neue Spielstände (wenig Fortschritt) bekommen nichts und werden nur markiert.
+export const GEM_CATCHUP = 4000;
+export function gemCatchup(g) {
+  const s = g.state, key = 'catchup:gems_scale_v1';
+  if (s.claims[key]) return;
+  const done = Object.keys(s.quests.done).length, nodes = Object.values(s.tracks).reduce((a, tr) => a + Object.keys((tr && tr.claimed) || {}).length, 0);
+  if (s.player.level < 20 || done + nodes < 40) { s.claims[key] = g.now(); return; }
+  claimOnce(g, key, () => { const got = grant(g, [{ item: 'gems', n: GEM_CATCHUP }], 'catchup', 'gems_scale_v1'); g.events.push({ type: 'reward', title: 'Gems-Nachzahlung', got }); return got; });
+}
+
 // ============================================================ Quests
 export function questState(g, q) {
   const s = g.state.quests;

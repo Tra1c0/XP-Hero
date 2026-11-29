@@ -37,7 +37,7 @@ export function fmtReward(list) {
   const agg = {};
   for (const e of list || []) {
     const k = e.item ? itemName(e.item) : e.weapon ? '⚔ ' + game.c.get('weapons', e.weapon).name : e.rune ? '◈ ' + game.c.get('runes', e.rune).name : e.hero ? 'Held ' + e.hero : e.flag ? 'Perk' : e.points ? 'Punkte' : e.heroPieces ? 'Heldenscherben' : e.weaponPool ? 'Waffe' : '?';
-    agg[k] = (agg[k] || 0) + (e.n ?? (e.min !== undefined ? 0 : 1)); if (e.min !== undefined) agg[k] = e.min === e.max ? e.min : `${e.min}–${e.max}`;
+    agg[k] = (agg[k] || 0) + (e.n ?? (e.min !== undefined ? 0 : 1)) * econ.rewardScale(game.g, e); if (e.min !== undefined) agg[k] = e.min === e.max ? e.min : `${e.min}–${e.max}`;
   }
   return Object.entries(agg).map(([k, n]) => (n === 1 && /^[⚔◈]/.test(k) ? k : `${typeof n === 'number' ? fmt(n) : n} ${k}`)).join(', ');
 }
@@ -70,7 +70,7 @@ const cap = (key, list, n = 40) => { const lim = more[key] || n; return [...list
 function walkTo(q) {
   // Quests ohne Ort (Truhe im Shop öffnen, Upgrade kaufen, schmieden, ausrüsten ...) öffnen das passende Fenster statt irgendwohin zu laufen
   const o = q.obj[0], k = o.counter || '', cd = o.cond || {};
-  const panel = k === 'gacha:hero' ? ['heroes'] : k.startsWith('gacha:') ? ['shop', () => { tab.shop = 'chests'; }] : cd.upgrade || k.startsWith('upgrade:') ? ['hero', () => { const u = game.c.t.upgradeTracks.find((x) => x.id === (cd.upgrade || k.slice(8))); tab.up = u ? u.family : k.slice(8); }]
+  const panel = k.startsWith('raid:') ? ['modes', () => { tab.mode = 'raid'; tab.modeOpen = true; }] : k === 'gacha:hero' ? ['shop', () => { tab.shop = 'chests'; }] : k.startsWith('gacha:') ? ['shop', () => { tab.shop = 'chests'; }] : cd.upgrade || k.startsWith('upgrade:') ? ['hero', () => { const u = game.c.t.upgradeTracks.find((x) => x.id === (cd.upgrade || k.slice(8))); tab.up = u ? u.family : k.slice(8); }]
     : k === 'craft' || (cd.building === 'smithy' && cd.lv > 1 && game.state.buildings.smithy) ? ['smithy'] : cd.mainEquipped || cd.equippedSubs || cd.weaponSlots || k.startsWith('weapon:') ? ['weapons'] : cd.keySlots || k === 'chest:claim' ? ['base'] : k === 'heroLevel' || k === 'heroStar' ? ['heroes'] : null;
   if (panel) { if (panel[1]) panel[1](); return open(panel[0]); }
   if (cd.playerLevel) return toast(`Erreiche Level ${cd.playerLevel} – besiege Gegner und schließe Quests ab.`);
@@ -518,9 +518,10 @@ P.modes = () => {
       ms.tower.best < 250 ? row(`Etage ${next} (Gegner L${f.level})`, `Erstabschluss: ${fmtReward(f.first)}`, btn('Start', () => start('tower', next), false, 'pri')) : null,
       ms.tower.best > 0 ? row(`Etage ${ms.tower.best} wiederholen`, `Wiederholung: ${fmtReward(c.get('towerFloors', ms.tower.best).repeat)}`, btn('Start', () => start('tower', ms.tower.best))) : null);
   } else if (tab.mode === 'raid') {
-    const b = modes.raidBossOfDay(g);
+    const b = modes.raidBossOfDay(g), qb = c.t.raidBosses.filter((x) => x.id !== b.id && modes.raidQuestTarget(g, x.id)); // Quest-Ziel ist auch an anderen Tagen startbar
     out.push(h('p', { cls: 'sub' }, `Tickets ${econ.bal(g, 'ticket_raid')} · Team: ${s.heroes.raidTeam.map((id) => c.get('heroes', id).name).join(' → ')} (im Helden-Menü änderbar)`),
       row(`${b.name} (L${b.level}) – Boss des Tages`, `Bestwert ${fmt(ms.raid.best[b.id] || 0)} Schaden · Stufen: ${b.tiers.map((x) => x.pct + '%').join(' / ')} der Boss-HP`, btn('Start', () => start('raid', b.id), false, 'pri')),
+      qb.map((x) => row(`${x.name} (L${x.level}) – Quest-Ziel`, `Bestwert ${fmt(ms.raid.best[x.id] || 0)} Schaden · Stufen: ${x.tiers.map((y) => y.pct + '%').join(' / ')} der Boss-HP`, btn('Start', () => start('raid', x.id), false, 'pri'))),
       b.tiers.map((x) => row(`ab ${x.pct}%`, fmtReward(x.reward))));
   } else if (tab.mode === 'tomb') {
     const next = Math.min(20, ms.tomb.best + 1);
