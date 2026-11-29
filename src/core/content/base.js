@@ -85,7 +85,7 @@ export function buildBaseContent(opt = {}) {
   // ------------------------------------------------------------------ Items (Auszug der 116 Definitionen)
   const I = (id, name, kind = 'currency', x = {}) => ({ id, name, kind, cargo: 0, sell: 0, ...x });
   T('items', 'D', 'Währungen/Items laut Abschnitt 11; nicht alle 116 Originalitems bekannt.', [
-    I('gold', 'Gold'), I('gems', 'Gems'), I('exp', 'EXP (Blessing)', 'currency', { s: '?' }),
+    I('gold', 'Gold', 'currency', { cargo: 1, s: 'B', note: 'Gold der Gegner wird als Fracht getragen (Fracht in Goldwert, D) und in der Basis gutgeschrieben.' }), I('gems', 'Gems'), I('exp', 'EXP (Blessing)', 'currency', { s: '?' }),
     I('orb_red', 'Red Orb'), I('orb_pink', 'Pink Orb'), I('orb_ice', 'Crimson Orb'), I('orb_jungle', 'Azure Orb'), I('orb_hell', 'Soul Orb'),
     I('bluestone', 'BlueStone'), I('rune_dust', 'Rune Dust'), I('weapon_scroll', 'Weapon Scroll'),
     I('wood', 'Holz', 'material', { cargo: 1 }), I('stone', 'Stein', 'material', { cargo: 1, s: 'E' }),
@@ -272,6 +272,8 @@ export function buildBaseContent(opt = {}) {
     if (v.beh === 'flee' && e[14] !== 4) v.beh = 'melee';
     if (e[14] === 4) v.beh = 'flee';
   }
+  // Eigene Beute-Stücke (E) entfallen: im Original bringt ein Gegner Gold (als Fracht), Rohstoffe und Material, aber keine verkaufbare Zusatzbeute
+  for (const v of variants) v.drops = v.drops.filter((d) => !/^loot_c\d$/.test(d.item));
   for (const v of variants) if (v.drops.length && !v.noExtraDrop) v.drops.push(v.rank === 'normal' ? { item: 'crystal', n: 1, count: 1, chance: 0.5 } : { item: 'crystal', n: v.rank === 'boss' ? 10 : 3, count: 1, chance: 1 });
   T('variants', 'E', 'Zeilen mit s=D tragen Referenzwerte (Level/HP/ATK bzw. Drops).', variants);
   T('spawnGroups', 'R', 'Kapitel 1: 124 platzierte Spawnknoten mit Monster, Position, Respawn und Patrol aus den Szenendaten (D). Kapitel 2/3: 71/58 Gruppen (D), Position eigen.', groups);
@@ -328,8 +330,7 @@ export function buildBaseContent(opt = {}) {
   // base = Grundwert der Anzeige (z. B. Tempo 50), scale = Stat-Einheiten je Wertpunkt. "Critical Damage" hat in den Daten 0 Stufen und entfällt.
   const AB = (id, refName, name, stat, desc, x = {}) => { const r = ABILITY_REF[refName]; U(id, 'ability', name, stat, r.max, [[1, 0, {}], [r.max, 0, {}]], { ref: r.rows, desc, s: 'D', ...x }); };
   AB('ab_power', 'POWER', 'Kraft', 'atk', 'Erhöhe deine Macht');
-  AB('ab_cargo', 'CARGO', 'Fracht', 'cargo', 'Frachtkapazität erhöhen', { refCostOnly: true, rows: own(1600, 1600, 15, 5000000).map(([lv, eff, cost]) => ({ lv, eff, cost })), s: 'R',
-    note: 'Kosten D. Wirkung eigen: im Original zählt die Fracht den Goldwert (112K auf Stufe 193), hier Stückzahl.' });
+  AB('ab_cargo', 'CARGO', 'Fracht', 'cargo', 'Frachtkapazität erhöhen'); // Wirkung in Gold-Einheiten (D): Gold der Gegner wird getragen und in der Basis abgegeben
   AB('ab_hp', 'HP', 'HP', 'hp', 'Erhöhe deine Gesundheit');
   AB('ab_regen', 'HP RECOVERY', 'Lebenspunkte regenerieren', 'regen', 'HP-Regeneration erhöhen');
   AB('ab_crit', 'CRITICAL CHANCE', 'Kritische Chance', 'critChance', 'Kritische Trefferchance erhöhen', { scale: 0.1, unit: '%' });

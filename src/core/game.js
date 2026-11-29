@@ -74,7 +74,7 @@ export class Game {
       onPickup: (d) => {
         if (d.item === '#xp') { prog.gainXp(g, d.n, 'pickup'); return true; }
         const it = g.c.get('items', d.item);
-        if (it.cargo > 0) { const take = home.cargoAdd(g, d.item, d.n); d.n -= take; return d.n <= 0; }
+        if (it.cargo > 0) { const take = home.cargoAdd(g, d.item, d.n); d.n -= take; if (take > 0 && d.item === 'gold') econ.emit(g, 'coins', take); return d.n <= 0; }
         econ.add(g, d.item, d.n, 'drop');
         return true;
       },
@@ -127,7 +127,8 @@ export class Game {
     rs[e.slot] = g.now() + sec * 1000;
     if (v.rank !== 'node') {
       const gold = Math.floor(v.gold * (1 + g.stats.goldPct / 100) * cfg.rewardFactor.gold);
-      if (gold > 0) { econ.add(g, 'gold', gold, 'kill', v.id); econ.emit(g, 'coins', gold); }
+      // Gold fällt als Münzstücke (Anzahl aus den Daten) und wird als Fracht aufgenommen; Gutschrift erst bei der Abgabe in der Basis
+      if (gold > 0) { const pc = Math.max(1, Math.min(12, v.goldPieces || 1, gold)), each = Math.floor(gold / pc); for (let k = 0; k < pc; k++) world.spawnDrop('gold', k === pc - 1 ? gold - each * (pc - 1) : each, e.x + (k - pc / 2) * 18, e.y + ((k * 11) % 26) - 13); }
       if (v.rank === 'boss' || v.rank === 'rare') econ.emit(g, 'kill:bossAny');
       { const cap = g.c.get('playerLevels', s.player.level).killXpCap, xp = cap ? Math.min(v.xp, cap) : v.xp; if (cfg.xp.trigger === 'pickup') world.spawnDrop('#xp', xp, e.x, e.y); else prog.gainXp(g, xp, 'kill'); }
       econ.emit(g, `kill:${v.monster}`); econ.emit(g, 'kill:any');

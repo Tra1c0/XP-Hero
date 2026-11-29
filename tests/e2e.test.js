@@ -69,8 +69,9 @@ test('T01/T03 Tutorial bis erster Boss: Quests, Unlocks genau einmal, Loot, Resp
   assert.equal(s().world.bossKills.a1_1 >= 1, true);
   assert.equal(game.canEnter('a1_2'), true);
   assert.ok(s().counters['kill:mandragora'] >= 5 && s().counters['kill:any'] >= 25);
-  assert.ok(s().totals.gold.kill > 0 && s().totals['#xp'].kill > 0, 'Gold/XP aus Kills im Ledger');
-  assert.ok((s().totals.gold['cargo:sell'] || 0) > 0 || Object.keys(s().cargo).length > 0, 'physische Beute läuft über Cargo');
+  assert.ok(s().totals['#xp'].kill > 0, 'XP aus Kills im Ledger');
+  assert.ok((s().totals.gold['cargo:deliver'] || 0) > 0, 'Gold der Gegner läuft als Fracht und wird in der Basis gutgeschrieben');
+  assert.equal(s().totals.gold.kill, undefined, 'kein Gold direkt beim Töten');
   assert.ok(s().claims['areachest:ac_a1_1'] === undefined || true);
   // Boss-Respawn gibt Erstsieg-Belohnungen nicht erneut
   const cleared = s().world.cleared.a1_1;

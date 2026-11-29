@@ -8,7 +8,7 @@ for (const counter of ['kill:any', 'coins']) {
     const { game, clock, s, g } = mk({ seed: 7 });
     const q = g.c.t.quests.find((x) => x.obj[0] && x.obj[0].counter === counter); q.obj[0].n = 100000;
     for (const f of ['abilities', 'weaponVault', 'craft', 'shop', 'portal']) s().unlocks[f] = 1;
-    s().world.cleared.a1_1 = 1; s().player.level = 24; s().upgrades.ab_power = 200; s().upgrades.ab_hp = 200; s().settings.autoReturn = false;
+    s().world.cleared.a1_1 = 1; s().player.level = 24; s().upgrades.ab_power = 200; s().upgrades.ab_hp = 200; s().upgrades.ab_cargo = 600; s().settings.autoReturn = false;
     game.tick(1 / 30); game.cmd('portal', 'a1_2'); game.world.p.auto = true;
     s().quests.active[q.id] = { base: { ...s().counters }, t: 0 };
     const step = (sec) => { for (let k = 0; k < sec * 30; k++) { game.tick(1 / 30); clock.t += 1000 / 30; } };

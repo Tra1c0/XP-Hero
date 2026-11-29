@@ -11,7 +11,7 @@ for (let stage = 1; stage <= 6; stage++) {
   // Spielerstärke grob passend zum Gebiet: Level und Kraft/HP hochsetzen
   // Spielerstärke je Gebiet: Stufe 6 entspricht dem Stand aus den Vorlagen-Bildern (Level 67, Kraft 360, HP 356); davor linear darunter. Waffen passend zur Schmiedestufe.
   const k = stage - 1;
-  s().player.level = [1, 12, 24, 38, 52, 67][k]; s().upgrades.ab_power = [0, 60, 130, 200, 280, 360][k]; s().upgrades.ab_hp = [0, 60, 130, 200, 280, 356][k]; s().upgrades.ab_regen = [0, 20, 50, 90, 130, 163][k];
+  s().player.level = [1, 12, 24, 38, 52, 67][k]; s().upgrades.ab_power = [0, 60, 130, 200, 280, 360][k]; s().upgrades.ab_cargo = [10, 41, 83, 116, 150, 193][k]; // Fracht in Goldwert (D): Stufen der Vorlagen-Bilder s().upgrades.ab_hp = [0, 60, 130, 200, 280, 356][k]; s().upgrades.ab_regen = [0, 20, 50, 90, 130, 163][k];
   s().weapons.unlocked = Math.min(6, 1 + k);
   game.cmd('grantExternal', 'soak', ['sword', 'dagger', 'blunt', 'crossbow', 'staff', 'gun'].slice(0, 1 + k).map((c) => ({ weapon: `w_${c}_n_${Math.min(5, k)}` })));
   s().weapons.list.forEach((w, i) => { w.level = 5 + k * 10; game.try('equipWeapon', w.uid, i); });
