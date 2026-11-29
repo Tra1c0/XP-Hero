@@ -74,9 +74,14 @@ function walkTo(q) {
   const goal = game.questGoal(q);
   if (!goal) return toast('Dafür gibt es gerade kein Ziel auf der Karte.');
   if (game.world.mode) return toast('Im Modus nicht möglich.');
-  // Kampfziele (Monsterart, Boss, Rohstoff): die Auto-Jagd übernimmt und läuft weiter, bis die Quest erfüllt ist – kein erneutes Antippen nach jedem Gegner
+  // Kampfziele (Monsterart, Boss, Rohstoff, beliebige Gegner): Gibt es passende Gegner im Gebiet, in dem die Figur steht, jagt die Auto-Jagd sie sofort und läuft weiter, bis die Quest erfüllt ist.
+  // Sonst läuft die Figur einmal zum nächsten passenden Gegner (offene Gebiete) und schaltet dort die Auto-Jagd ein.
   const tg = meta.questTarget(game.g, q), p = game.world.p;
-  if (tg && (tg.monster || tg.boss)) { p.goal = null; p.auto = true; close(); toast('Auto-Jagd: ' + goal.label); return; }
+  if (tg && (tg.monster || tg.boss)) {
+    const w = game.world, z = w.zone && w.zone(), m = (e) => e.alive && e.gid && e.group && e.group.area === z && (tg.boss ? e.v.rank === 'boss' && z === tg.boss : tg.monster === '*' ? e.v.rank === 'normal' : tg.monster === '#boss' ? e.v.rank === 'boss' || e.v.rank === 'rare' : e.v.monster === tg.monster);
+    if (z && z !== 'base' && w.enemies.some(m)) { p.goal = null; p.goalAuto = false; p.auto = true; close(); toast('Auto-Jagd: ' + goal.label); return; }
+    p.auto = false; p.goalAuto = true; game.world.goTo(goal.x, goal.y); close(); toast(`Unterwegs zu: ${goal.label}`); return;
+  }
   p.auto = false; game.world.goTo(goal.x, goal.y); close(); toast(`Unterwegs zu: ${goal.label}`);
 }
 // Gespräch wie in der Vorlage: startet von selbst, sobald man den Kreis eines NPCs mit Anliegen betritt. Sprechblase mit getipptem Text,
@@ -745,7 +750,7 @@ export function init(gm, nt) {
   $('b_missions').addEventListener('click', () => { tab.ev = 'missions'; open('events'); });
   $('b_map').addEventListener('click', () => open('map'));
   $('b_chest').addEventListener('click', () => open('base'));
-  $('auto').addEventListener('click', () => { const p = game.world.p; p.auto = !p.auto; p.goal = null; p.mx = p.my = 0; toast(p.auto ? 'Auto-Jagd an' : 'Auto-Jagd aus', 1200); });
+  $('auto').addEventListener('click', () => { const p = game.world.p; p.auto = !p.auto; p.goal = null; p.goalAuto = false; p.mx = p.my = 0; toast(p.auto ? 'Auto-Jagd an' : 'Auto-Jagd aus', 1200); });
   $('homebtn').addEventListener('click', () => act('returnHome'));
   $('abort').addEventListener('click', () => modal('Runde abbrechen?', 'Das Ticket ist verbraucht, es gibt keine Belohnung.', [['Weiter spielen', null], ['Abbrechen', () => act('abortMode'), 'warn']]));
   $('bonus').addEventListener('click', () => reward('Bonus', act('claimRandomReward')));

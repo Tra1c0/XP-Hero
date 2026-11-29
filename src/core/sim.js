@@ -334,8 +334,8 @@ export class World {
   autoHunt(dt, load) {
     const p = this.p, g = this.g, bossOk = this.mode || g.state.settings.autoBoss;
     if (!this.mode && this.hooks.cargoFull && this.hooks.cargoFull() && g.state.settings.autoReturn) { this.pending = { travel: 'base', autoBack: g.state.world.area }; return; }
-    // Jagdgebiet = Gebiet, in dem die Auto-Jagd eingeschaltet wurde (aus der Basis heraus: das erste betretene). Sie wandert nicht in stärkere Nachbargebiete.
-    if (!this.mode && this.map.world && !p.huntArea) { const z = this.zone(); if (z && z !== 'base') p.huntArea = z; }
+    // Jagdgebiet = Gebiet, in dem die Figur gerade steht (in der Basis bleibt das zuletzt bejagte, bis ein Feld betreten wird). Die Auto-Jagd läuft nie quer über die Karte in ein anderes Gebiet.
+    if (!this.mode && this.map.world) { const z = this.zone(); if (z && z !== 'base') p.huntArea = z; }
     // Beute einsammeln: liegt nach einem Kampf etwas in der Nähe (z. B. nach Fernkampf oder Flächenschaden), läuft die Figur erst dorthin
     if (!this.mode && (!p.tgt || !p.tgt.alive) && this.drops.length) {
       let bd = (9 * M) ** 2, drop = null;
@@ -343,20 +343,19 @@ export class World {
       if (drop && bd > (g.c.cfg.player.pickupRadius * 0.6) ** 2 && (p.lootT = (p.lootT || 0) + dt) < 6) { this.follow(drop.x, drop.y, dt, 10); return; }
       if (!drop) p.lootT = 0;
     } else p.lootT = 0;
-    // Quest-Modus (Einstellung autoMode: 'quest' = Standard, 'near' = nächster Gegner): Ziel ist die Monsterart bzw. der Boss der offenen Quest,
-    // auch in einem anderen offenen Gebiet. Ist gerade keins am Leben, wartet die Figur an dessen Spawnplatz.
+    // Quest-Modus (Einstellung autoMode: 'quest' = Standard, 'near' = nächster Gegner): Gibt es im Jagdgebiet Gegner der Monsterart bzw. den Boss einer offenen Quest,
+    // werden diese zuerst bejagt (der nächste davon). Gibt es dort keine, jagt die Figur den nächsten Gegner im Gebiet – sie wartet nicht und verlässt das Gebiet nicht.
     let focus = null;
     if (!this.mode && this.map.world && g.state.settings.autoMode !== 'near' && this.hooks.questFocus) {
       if (!(p.focusT > this.t)) { p.focusT = this.t + 1; p.focus = this.hooks.questFocus(); }
       focus = p.focus;
     }
     if (focus) {
-      const want = (e) => e.gid && e.group && this.areaOpen(e.group.area) && (focus.monsters.includes(e.v.monster) || (e.v.rank === 'boss' && focus.bosses.includes(e.group.area) && (bossOk || this.bossReady(e))));
+      const want = (e) => e.gid && e.group && e.group.area === p.huntArea && (focus.monsters.includes(e.v.monster) || (e.v.rank === 'boss' && focus.bosses.includes(e.group.area) && (bossOk || this.bossReady(e))));
       if (!p.tgt || !p.tgt.alive || !want(p.tgt)) {
-        let best = null, bd = Infinity, home = null, hd = Infinity;
-        for (const e of this.enemies) { if (!want(e)) continue; const d = dist2(p.x, p.y, e.alive ? e.x : e.hx, e.alive ? e.y : e.hy); if (e.alive && p.skip[e.gid + ':' + e.slot] > this.t) continue; if (e.alive) { if (d < bd) { bd = d; best = e; } } else if (d < hd) { hd = d; home = e; } }
-        if (best) { p.tgt = best; p.huntArea = best.group.area; p.stuckT = 0; p.stuckD = bd; p.path = null; }
-        else if (home && !focus.any) { p.tgt = null; p.huntArea = home.group.area; if (hd > (1.5 * M) ** 2) this.follow(home.hx, home.hy, dt, M); else p.mx = p.my = 0; return; }
+        let best = null, bd = Infinity;
+        for (const e of this.enemies) { if (!e.alive || !want(e) || p.skip[e.gid + ':' + e.slot] > this.t) continue; const d = dist2(p.x, p.y, e.x, e.y); if (d < bd) { bd = d; best = e; } }
+        if (best) { p.tgt = best; p.stuckT = 0; p.stuckD = bd; p.path = null; }
       }
     }
     if (!p.tgt || !p.tgt.alive || p.skip[p.tgt.gid + ':' + p.tgt.slot] > this.t) {
@@ -405,8 +404,8 @@ export class World {
       else if (p.goal) {
         // Laufziel: erreicht -> fertig. Kommt die Figur 4 s lang nicht voran (Ziel unerreichbar), wird das Ziel verworfen statt sie festzuhalten.
         const gx = p.x, gy = p.y;
-        if (this.follow(p.goal.x, p.goal.y, dt, 20) <= 20) p.goal = null;
-        else { p.goalT = Math.hypot(p.mx, p.my) < 0.05 && Math.abs(p.x - gx) + Math.abs(p.y - gy) < 0.01 ? (p.goalT || 0) + dt : Math.max(0, (p.goalT || 0) - dt); if (p.goalT > 4) { p.goal = null; p.goalT = 0; } }
+        if (this.follow(p.goal.x, p.goal.y, dt, 20) <= 20) { p.goal = null; if (p.goalAuto) { p.goalAuto = false; p.auto = true; } }
+        else { p.goalT = Math.hypot(p.mx, p.my) < 0.05 && Math.abs(p.x - gx) + Math.abs(p.y - gy) < 0.01 ? (p.goalT || 0) + dt : Math.max(0, (p.goalT || 0) - dt); if (p.goalT > 4) { p.goal = null; p.goalAuto = false; p.goalT = 0; } }
       }
       // Raid-Effekte auf der Figur: Verlangsamung (Lauf- und Angriffstempo), Gift/Brand als Schaden über Zeit
       const slowP = p.slowT > 0 ? ((p.slowT -= dt), 0.6) : 1;

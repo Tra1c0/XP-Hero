@@ -89,21 +89,8 @@ export class Game {
           else if (t && t.boss) bosses.push(t.boss);
           else if (t && t.building) { const cost = g.c.get('buildings', t.building).cost || {}; if ((cost.wood || 0) > econ.bal(g, 'wood') + (g.state.cargo.wood || 0)) monsters.push('node_tree'); if ((cost.stone || 0) > econ.bal(g, 'stone') + (g.state.cargo.stone || 0)) monsters.push('node_rock'); } // fehlendes Baumaterial sammeln
         }
-        // Quests ohne festes Ziel (Level erreichen, beliebige Gegner, Gold sammeln): im stärksten offenen Gebiet jagen, dessen Gegner zum eigenen Level passen.
-        // any: jeder Gegner zählt – ist gerade keiner der bevorzugten Arten am Leben, jagt die Figur den nächsten Gegner, statt am Spawnplatz zu warten.
-        const open = meta.currentQuests(g).some(({ q, state }) => { const o = q.obj[0]; return state === 'active' && ((o.cond && o.cond.playerLevel) || o.counter === 'kill:any' || o.counter === 'coins'); });
-        if (!monsters.length && !bosses.length) {
-          if (open) {
-            const L = g.state.player.level;
-            for (const a of [...g.c.t.areas].reverse()) {
-              if (a.chapter !== 1 || !(a.prev === 'base' || g.state.world.cleared[a.prev])) continue;
-              const ms = new Set();
-              for (const sg of g.c.t.spawnGroups) if (sg.area === a.id) { const v = g.c.get('variants', sg.v); if (v.rank === 'normal' && v.level <= L + 2 && v.xp > 1) ms.add(v.monster); }
-              if (ms.size) { monsters.push(...ms); break; }
-            }
-          }
-        }
-        return monsters.length || bosses.length ? { monsters, bosses, any: open } : null;
+        // Quests ohne feste Monsterart (Level, beliebige Gegner, Gold): keine Vorgabe, die Auto-Jagd nimmt den nächsten Gegner im Gebiet
+        return monsters.length || bosses.length ? { monsters, bosses } : null;
       },
       interact: (o, world) => {
         try {
@@ -188,9 +175,9 @@ export class Game {
     if (t.chest) { const open = objs.filter((x) => x.type === 'chest' && (!x.area || !w.areaOpen || w.areaOpen(x.area))), ready = open.filter((x) => g.now() >= (g.state.world.chests[x.id] || 0));
       return pt(near(ready) || open.sort((a, b) => (g.state.world.chests[a.id] || 0) - (g.state.world.chests[b.id] || 0))[0], 'Feldtruhe'); }
     const want = t.boss ? (e) => e.v.rank === 'boss' && e.group && e.group.area === t.boss : t.monster === '*' ? (e) => e.v.rank === 'normal' : t.monster === '#boss' ? (e) => e.v.rank === 'boss' || e.v.rank === 'rare' : (e) => e.v.monster === t.monster;
-    const alive = near(w.enemies.filter((e) => e.alive && e.gid && want(e)));
+    const openArea = (e) => !e.group || !w.areaOpen || w.areaOpen(e.group.area), alive = near(w.enemies.filter((e) => e.alive && e.gid && openArea(e) && want(e)));
     if (alive) return { x: alive.x, y: alive.y, label: alive.v.name };
-    const any = near(w.enemies.filter((e) => e.gid && want(e)).map((e) => ({ x: e.hx, y: e.hy, e })));
+    const any = near(w.enemies.filter((e) => e.gid && openArea(e) && want(e)).map((e) => ({ x: e.hx, y: e.hy, e })));
     return any ? { x: any.x, y: any.y, label: any.e.v.name } : null;
   }
   canEnter(areaId) {

@@ -62,6 +62,10 @@ const quests = () => {
     else if (o.counter && o.counter.startsWith('gacha:')) game.try('openBox', o.counter.slice(6), 1);
     else if (o.counter === 'returnBase') game.try('returnHome');
     else if (t && (t.npc || t.char)) { const goal = game.questGoal(q); if (goal) { const p = game.world.p; if (Math.hypot(goal.x - p.x, goal.y - p.y) < 70) { const n = game.world.map.objects.find((x) => x.type === 'npc' && Math.hypot(x.x - goal.x, x.y - goal.y) < 5); if (n) game.try('talkNpc', n.id); } else { p.auto = false; game.world.goTo(goal.x, goal.y); return true; } } }
+    else if (t && (t.monster || t.boss) && t.monster !== '*' && !game.world.p.goal) { // wie das Antippen der Quest: gibt es die Art im aktuellen Gebiet, jagt die Auto-Jagd; sonst einmal hinlaufen, dort schaltet sich die Jagd ein
+      const w = game.world, z = w.zone(), here = w.enemies.some((e) => e.alive && e.gid && e.group && e.group.area === z && (t.boss ? e.v.rank === 'boss' && z === t.boss : t.monster === '#boss' ? e.v.rank === 'boss' || e.v.rank === 'rare' : e.v.monster === t.monster));
+      if (!here || z === 'base') { const goal = game.questGoal(q); if (goal) { const p = w.p; p.auto = false; p.goalAuto = true; w.goTo(goal.x, goal.y); return true; } }
+    }
     else if (t && t.chest && sec0 >= chestPause) { const goal = game.questGoal(q); if (goal) { const p = game.world.p; if (Math.hypot(goal.x - p.x, goal.y - p.y) < 60 && ++chestWait > 15) { chestWait = 0; chestPause = sec0 + 900; continue; } p.auto = false; game.world.goTo(goal.x, goal.y); return true; } } // steht die Figur an der Truhe und bekommt sie nicht (Plätze voll), jagt sie erst 15 min weiter
   }
   return false;

@@ -43,7 +43,7 @@ addEventListener('resize', () => R.resize());
 // Eingabe: virtueller Stick (Pointer) und Tastatur. Manuelle Bewegung hat Vorrang vor Auto-Hunt.
 let stick = null;
 const keys = new Set();
-const setMove = (x, y) => { const p = game.world.p; if (x || y) p.goal = null; if (p.auto && (x || y)) p.auto = false; if (!p.auto && !p.goal) { p.mx = x; p.my = y; } };
+const setMove = (x, y) => { const p = game.world.p; if (x || y) { p.goal = null; p.goalAuto = false; } if (p.auto && (x || y)) p.auto = false; if (!p.auto && !p.goal) { p.mx = x; p.my = y; } };
 // Stick: Ursprung am ersten Berührpunkt. Zieht der Finger über den Rand hinaus, wandert der Ursprung mit (schnelle Richtungswechsel greifen sofort,
 // statt erst den ganzen Weg zurück zu brauchen). In der Totzone steht die Figur. Ein zweiter Finger übernimmt den Stick nicht.
 const JOY_R = 46, JOY_DEAD = 7, joy = document.getElementById('joy'), knob = joy.firstElementChild;
