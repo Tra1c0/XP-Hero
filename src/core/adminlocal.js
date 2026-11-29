@@ -98,6 +98,7 @@ export function localAdmin({ store, buildBase, now = () => Date.now() }) {
       all.push({ id, reward: body.reward, reason: String(body.reason).slice(0, 200), created: now() });
       store.set(CLAIMS, JSON.stringify(all.slice(-200))); audit(db, 'grant', { id, reward: body.reward, reason: body.reason }); save(db); return { id };
     },
+    'GET claims': () => ({ pending: pendingClaims(store).map((c) => ({ id: c.id, reward: c.reward, reason: c.reason, created: c.created })) }),
     'GET audit': (db) => ({ rows: db.audit }),
     'POST backup': (db) => {
       const saves = {}; for (const k of ['meta', '0', '1', '2', '3']) { const v = store.get(`xphero.save.${k}`); if (v) saves[k] = v; }

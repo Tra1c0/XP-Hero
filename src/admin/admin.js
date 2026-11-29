@@ -2,11 +2,12 @@
 // dann läuft die Schnittstelle auf dem Gerät (core/adminlocal.js), ohne Server; optional mit PIN-Sperre.
 // Der Content-Editor ist generisch: jede Tabelle und jeder Konfigwert des Pakets ist editierbar, wird serverseitig validiert,
 // als Entwurf versioniert und erst durch "Veröffentlichen" aktiv. Rollback = ältere Version erneut veröffentlichen.
+import { makeSimple } from './simple.js';
 const $ = (s) => document.querySelector(s);
 const h = (tag, a = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(a)) { if (k === 'on') e.addEventListener('click', v); else if (k === 'cls') e.className = v; else if (v != null && v !== false) e.setAttribute(k, v === true ? '' : v); } for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(String(k))); return e; };
 const LOCAL = new URLSearchParams(location.search).has('local');
 let localApi = null, pinSet = false;
-let token = sessionStorage.getItem('xphero.admin') || '', me = JSON.parse(sessionStorage.getItem('xphero.admin.me') || 'null'), view = 'content';
+let token = sessionStorage.getItem('xphero.admin') || '', me = JSON.parse(sessionStorage.getItem('xphero.admin.me') || 'null'), view = LOCAL ? 'give' : 'content';
 let pack = null, loaded = null, tbl = 'config', sel = null, dirty = false;
 const say = (m, err) => { const d = h('div', { cls: err ? 'err' : '' }, m); $('#msg').append(d); setTimeout(() => d.remove(), err ? 7000 : 3500); };
 async function api(path, method = 'GET', body) {
@@ -23,7 +24,8 @@ async function api(path, method = 'GET', body) {
   return data;
 }
 const fmtT = (t) => (t ? new Date(t).toLocaleString('de-DE') : '–');
-const VIEWS = [['content', 'Content & Balancing'], ['events', 'Events'], ['codes', 'Codes'], ['profiles', 'Profile & Grants'], ['audit', 'Audit-Log'], ['system', 'System']];
+const VIEWS = LOCAL ? [['give', '🎁 Geschenke'], ['values', '🎚 Spielwerte'], ['codes', '🎟 Codes'], ['events', '📅 Events'], ['save', '💾 Sicherung & PIN'], ['log', '📜 Verlauf'], ['content', '🛠 Experten']]
+  : [['content', 'Content & Balancing'], ['events', 'Events'], ['codes', 'Codes'], ['profiles', 'Profile & Grants'], ['audit', 'Audit-Log'], ['system', 'System']];
 
 async function render() {
   $('#who').textContent = me && token ? (LOCAL ? 'Auf diesem Gerät' : `${me.user} (${me.role})`) : '';
@@ -152,6 +154,10 @@ V.systemLocal = async () => {
       h('div', { cls: 'rowf' }, pinSet ? cur : null, nw, h('button', { cls: 'pri', on: async () => { const r = await api('/pin', 'POST', { current: cur.value, pin: nw.value }); if (r) { pinSet = r.pin; say(pinSet ? 'PIN gesetzt' : 'PIN entfernt'); render(); } } }, 'Speichern'))),
     h('div', { cls: 'card' }, h('h3', {}, 'Hinweis'), h('p', { cls: 'mut' }, 'Änderungen am Content werden als Patch gegen die Werte dieser App gespeichert und gelten nach dem nächsten Start des Spiels. „Auf Originalwerte zurück“ steht in der Versionsliste unter Content & Balancing.'))];
 };
+if (LOCAL) { // einfache Oberfläche: beschriftete Formulare, Auswahllisten und Regler; der alte JSON-Editor bleibt als „Experten“
+  const SIMPLE = makeSimple({ h, api, say, render });
+  Object.assign(V, { give: SIMPLE.give, values: SIMPLE.values, codes: SIMPLE.codes, events: SIMPLE.events, log: SIMPLE.log, save: () => SIMPLE.save(pinSet, (v) => { pinSet = v; }) });
+}
 document.addEventListener('change', (e) => { if (e.target.id === 'tsel') { tbl = e.target.value; sel = null; render(); } });
 (async () => {
   if (LOCAL) {
