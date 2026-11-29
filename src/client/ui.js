@@ -74,7 +74,10 @@ function walkTo(q) {
   const goal = game.questGoal(q);
   if (!goal) return toast('Dafür gibt es gerade kein Ziel auf der Karte.');
   if (game.world.mode) return toast('Im Modus nicht möglich.');
-  game.world.p.auto = false; game.world.goTo(goal.x, goal.y); close(); toast(`Unterwegs zu: ${goal.label}`);
+  // Kampfziele (Monsterart, Boss, Rohstoff): die Auto-Jagd übernimmt und läuft weiter, bis die Quest erfüllt ist – kein erneutes Antippen nach jedem Gegner
+  const tg = meta.questTarget(game.g, q), p = game.world.p;
+  if (tg && (tg.monster || tg.boss)) { p.goal = null; p.auto = true; close(); toast('Auto-Jagd: ' + goal.label); return; }
+  p.auto = false; game.world.goTo(goal.x, goal.y); close(); toast(`Unterwegs zu: ${goal.label}`);
 }
 // Gespräch wie in der Vorlage: startet von selbst, sobald man den Kreis eines NPCs mit Anliegen betritt. Sprechblase mit getipptem Text,
 // blockiert das Spiel nicht; Tippen blättert weiter, Weggehen beendet sie. Abgaben und neue Aufträge werden sofort verbucht und danach gemeldet.
