@@ -82,7 +82,7 @@ test('Ryan-Kette: Gespräch schaltet Boss Raid frei, Raid Camp, Quest-Boss unabh
   if (other === 'raid_2') assert.equal(code(() => game.cmd('startMode', 'raid', 'raid_2')), 'locked');
   game.cmd('startMode', 'raid', 'raid_1');
   const hp = modes.modeSpec(g, s().modes.session).bossHp;
-  game.cmd('completeMode', { win: true, dmg: hp * 0.06 });
+  game.cmd('completeMode', { win: true, dmg: hp }); // Boss besiegt (Original: Quest verlangt den Sieg)
   assert.equal(s().counters['raid:clear:raid_1'], 1);
   game.world = game.field; // im Spiel stellt finishMode() die Feldkarte wieder her
   at(game, 'npc_ryan_1');

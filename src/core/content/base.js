@@ -72,7 +72,7 @@ export function buildBaseContent(opt = {}) {
   C('remoteBaseAccess', true, 'E', 'Komfort: Basis-Menüs von überall (weniger Laufwege).');
   C('randomReward', { everySec: 300 }, 'E', 'Intervall der Bonusbelohnung im Feld (früher Rewarded Ad).');
   C('tower', { entryCost: { ticket_tower: 1 }, timerSec: 30 }, 'R', '30 s ist Modellannahme des DPS-Rechners.');
-  C('raid', { entryCost: { ticket_raid: 1 }, timerSec: 60 }, 'E');
+  C('raid', { entryCost: { ticket_raid: 1 }, timerSec: 90 }, 'D', 'Eintritt 1 Ticket und 90 s Kampfzeit laut Spieldaten (Stufe Normal).');
   C('tomb', { entryCost: { ticket_tomb: 1 }, timerSec: 90 }, 'E');
   C('pvp', { entryCost: { ticket_pvp: 1 }, k: 24, startRating: 1000, winReward: [{ item: 'gold', n: 500 }, { item: 'weapon_scroll', n: 2 }] }, 'E');
   C('invasion', { entryCost: { ticket_invasion: 1 }, k: 32, startRating: 1000, botsPerTier: 30, bankPerHour: 20, bankCap: 2000, stealPct: 20, defenseAttacksPerDay: 3, seasonDays: 7,
@@ -803,7 +803,7 @@ export function buildBaseContent(opt = {}) {
     { id: 'fairy', name: 'Feenwind', period: 16, charge: 1.5, mult: 1, poisonSec: 10, poisonPct: 20, shieldPct: 5, desc: '100 % Angriff, 10 Sekunden Gift, Rosalia erhält einen Schild.' },
     { id: 'hellfire', name: 'Höllenfeuer', period: 10, charge: 1.2, mult: 2, burnSec: 5, burnPct: 30, desc: '200 % Angriff und Brand.' },
   ]);
-  T('raidBosses', 'R', '6 Raid-Bosse mit Namen aus Ryans Questkette (D); Werte und Wertung eigen.', [1, 2, 3, 4, 5, 6].map((k) => ({ id: `raid_${k}`, name: ['Crystal Crab', 'Anubis', 'Blood Lord', 'Frozen Bloom', 'Rosalia', 'Cerberus'][k - 1], level: 100 + k * 45, hpMult: 60, mech: ['shell', 'summon', 'festival', 'wind', 'fairy', 'hellfire'][k - 1],
+  T('raidBosses', 'R', '6 Raid-Bosse mit Namen aus Ryans Questkette; Stufe Normal mit Level, Leben und Angriff aus den Spieldaten (D: je Boss ein Gegner 11x0001), Mechanik und Belohnungsstufen eigen.', [1, 2, 3, 4, 5, 6].map((k) => ({ id: `raid_${k}`, name: ['Crystal Crab', 'Anubis', 'Blood Lord', 'Frozen Bloom', 'Rosalia', 'Cerberus'][k - 1], level: G_ENEMY[`11${k}0001`][0], hp: G_ENEMY[`11${k}0001`][1], atk: G_ENEMY[`11${k}0001`][2], mech: ['shell', 'summon', 'festival', 'wind', 'fairy', 'hellfire'][k - 1],
     tiers: [5, 20, 50, 100].map((pct, t) => ({ pct, reward: [{ item: 'weapon_scroll', n: 10 * (t + 1) * k }, { item: 'raid_coin', n: 30 * (t + 1) }, { item: ['orb_red', 'orb_pink', 'orb_ice', 'orb_jungle', 'orb_hell', 'orb_hell'][k - 1], n: 3 * (t + 1) }] })) })));
   T('tombTiers', 'R', '20 Schwierigkeits-/Dropstufen (D); Gegner, Typ-/Raritätsgewichte eigen.', Array.from({ length: 20 }, (_, k) => ({ tier: k + 1, level: 150 + k * 13,
     waves: [[{ rank: 'normal', count: 8 }], [{ rank: 'elite', count: 2 }, { rank: 'normal', count: 4 }], [{ rank: 'boss', count: 1 }]],

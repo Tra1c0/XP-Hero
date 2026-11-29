@@ -6,6 +6,8 @@ import { mobStats } from './content/base.js';
 import { modeVariant } from './sim.js';
 
 // ============================================================ Sessions (Tower / Raid / Tomb)
+// Raid-Boss: Level, Leben und Angriff aus den Spieldaten (Stufe Normal), Rest aus der gemeinsamen Kurve
+export function raidVariant(g, b) { const v = modeVariant(g, b.level, 'boss', 1); return { ...v, name: b.name, hp: b.hp ?? v.hp, atk: b.atk ?? v.atk }; }
 export const raidBossOfDay = (g) => g.c.t.raidBosses[utcDay(g.now()) % g.c.t.raidBosses.length];
 
 // Raid-Boss, den eine laufende Quest verlangt, ist unabhängig vom Tagesboss wählbar.
@@ -15,8 +17,7 @@ export function modeSpec(g, se) {
   if (se.mode === 'tower') { const f = g.c.get('towerFloors', se.param); return { kind: 'tower', level: f.level, waves: f.waves, timer: f.timer || cfg.tower.timerSec }; }
   if (se.mode === 'tomb') { const t = g.c.get('tombTiers', se.param); return { kind: 'tomb', level: t.level, waves: t.waves, timer: cfg.tomb.timerSec }; }
   if (se.mode === 'raid') {
-    const b = g.c.get('raidBosses', se.param), v = modeVariant(g, b.level, 'boss', b.hpMult);
-    v.name = b.name;
+    const b = g.c.get('raidBosses', se.param), v = raidVariant(g, b);
     return { kind: 'raid', mech: b.mech ? g.c.get('raidMechs', b.mech) : null, level: b.level, waves: [[{ v, count: 1 }]], timer: cfg.raid.timerSec, timeoutWin: true, bossHp: v.hp, team: [...g.state.heroes.raidTeam] };
   }
   fail('bad_mode');
@@ -63,10 +64,10 @@ export function completeMode(g, result) {
       emit(g, 'mode:tomb:clear');
     }
   } else if (se.mode === 'raid') {
-    const b = g.c.get('raidBosses', se.param), hp = modeVariant(g, b.level, 'boss', b.hpMult).hp;
+    const b = g.c.get('raidBosses', se.param), hp = raidVariant(g, b).hp;
     out.score = Math.max(0, Math.floor(result.dmg || 0));
     const pct = (100 * out.score) / hp;
-    out.win = pct >= b.tiers[0].pct;
+    out.win = pct >= 100; // wie im Original: der Boss muss besiegt werden; die Belohnungsstufen gelten nach Schaden
     for (const t of b.tiers) if (pct >= t.pct) out.rewards.push(...give(g, t.reward, 'raid', `${se.param}:${t.pct}`));
     out.first = out.score > (ms.raid.best[se.param] || 0);
     if (out.first) ms.raid.best[se.param] = out.score;
